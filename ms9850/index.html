@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 
 <html lang="en">
@@ -744,6 +745,31 @@
 .delivery-inline-details #shiftSalary{color:#86efac;}
 .delivery-inline-details #userPillText{color:#fde68a;}
 .compact-delivery-header #flyersRemaining{white-space:nowrap;flex-shrink:0;}
+
+/* Compact inline pace readout and shorter mailbox controls. */
+.worker-main .two-tap-controls>button{min-height:64px!important;height:64px!important;aspect-ratio:auto!important;font-size:11px!important;}
+.worker-main .two-tap-controls .btn-content{flex-direction:row;justify-content:center;gap:6px;}
+.worker-main .two-tap-controls .action-symbol{font-size:19px;}
+.worker-main .two-tap-controls .btn-count{font-size:17px;padding:2px 5px;}
+.worker-main .flyer-progress{padding:5px 7px;margin-top:0;}
+.worker-main #flyerMeter{height:10px;margin:5px 0 3px;}
+.worker-main .pace-status{font-size:9px;margin-top:2px;}
+.worker-main .flyer-progress .pace-grid{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:3px 6px;margin-top:3px;}
+.worker-main .pace-grid .pace-tile,.worker-main #challengeTimeChip{display:flex;align-items:center;gap:3px;padding:0;border:0;border-radius:0;background:transparent;min-height:0;opacity:1;}
+.worker-main .pace-grid small,.worker-main #challengeTimeChip small{font-size:9px!important;white-space:nowrap!important;color:#aab4c5;}
+.worker-main .pace-grid strong,.worker-main #challengeTimeRemaining{font-size:10px!important;line-height:1.2;}
+.worker-main #challengeTimeChip{background:#fde047!important;color:#18181b!important;border-radius:3px;padding:3px 5px;}
+.worker-main #challengeTimeChip .metric{display:flex;align-items:center;gap:3px;}
+.worker-main #challengeTimeChip small,.worker-main #challengeTimeRemaining{color:#18181b!important;}
+.worker-main #challengeTimeChip::after{display:none;}
+
+.smash-cycle{grid-column:2;grid-row:1;display:flex;justify-content:center;align-items:center;gap:6px;height:15px;pointer-events:none;}
+.smash-cycle span{width:9px;height:9px;border:1px solid #ef4444;border-radius:50%;background:transparent;transition:background .15s,transform .15s;}
+.smash-cycle span.filled{background:#ef4444;transform:scale(1.12);}
+.two-tap-controls{row-gap:2px!important;}
+.two-tap-controls #btnPost,.two-tap-controls #btnNee{grid-row:2;}
+.two-tap-controls #btnPost{grid-column:1;}.two-tap-controls #btnNee{grid-column:2;}
+@media(prefers-reduced-motion:reduce){.smash-cycle span{transition:none;}}
 </style>
 </head>
 <body>
@@ -760,6 +786,7 @@
 <div class="click-pattern-stream" id="clickPatternStream"></div>
 </div>
 <div aria-label="Mailbox actions" class="controls two-tap-controls" role="group">
+<div class="smash-cycle" id="smashCycle" role="img" aria-label="Smash cycle: 0 of 5"><span></span><span></span><span></span><span></span><span></span></div>
 <button aria-label="Record delivered flyer" class="btn-post" disabled="" id="btnPost" type="button">
 <div class="btn-content"><span aria-hidden="true" class="action-symbol">✓</span>Delivered<div class="btn-count" id="countPost">0</div></div>
 </button>
@@ -776,7 +803,7 @@
 <div class="pace-grid"><div class="pace-tile" id="currentPaceTile"><small>Current pace</small><strong id="currentPace">—</strong></div><div class="pace-tile" id="requiredPaceTile"><small>Required pace</small><strong id="requiredPace">5.6/min</strong></div>
 <div aria-label="Challenge time remaining" class="challenge-chip right inactive" id="challengeTimeChip">
 <svg aria-hidden="true" viewbox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 12l4 2"></path><path class="clock-hand" d="M12 12V6"></path></svg>
-<span class="metric"><small>Time left</small><span class="challenge-value" id="challengeTimeRemaining">3h 00m</span></span>
+<span class="metric"><small>Time left</small><span class="challenge-value" id="challengeTimeRemaining">3h 00m 00s</span></span>
 </div></div>
 
 </div>
@@ -2223,8 +2250,8 @@
     target.style.left = (active ? Math.min(100, stats.expectedPosts / CHALLENGE_TARGET_POSTS * 100) : 0) + '%';
     current.textContent = active && stats.elapsedMs >= 60000 ? stats.rate.toFixed(1) + '/min' : '—';
     required.textContent = admin ? '—' : done ? '0.0/min' : expired ? '—' : ((active ? stats.remainingPosts / (stats.remainingMs / 60000) : CHALLENGE_TARGET_POSTS / (CHALLENGE_MS / 60000))).toFixed(1) + '/min';
-    const mins = Math.ceil((active ? stats.remainingMs : CHALLENGE_MS) / 60000);
-    challengeTimeRemainingEl.textContent = admin ? '—' : `${Math.floor(mins/60)}h ${String(mins%60).padStart(2,'0')}m`;
+    const secs = Math.max(0, Math.ceil((active ? stats.remainingMs : CHALLENGE_MS) / 1000));
+    challengeTimeRemainingEl.textContent = admin ? '—' : `${Math.floor(secs/3600)}h ${String(Math.floor(secs%3600/60)).padStart(2,'0')}m ${String(secs%60).padStart(2,'0')}s`;
     challengeTimeChip.classList.toggle('urgent', active && !expired && stats.remainingMs <= 300000);
     status.textContent = admin ? 'Admin mode' : !active ? 'Ready · target 5.6/min' : done ? '🏆 1,000 target reached!' : expired ? 'Time target ended' : stats.paceDelta === 0 ? 'On pace · white marker = target' : `${Math.abs(stats.paceDelta)} ${stats.paceDelta > 0 ? 'ahead' : 'behind'} · white marker = target`;
   }
@@ -2356,6 +2383,10 @@
     }
     countRight.textContent = counts.green;
     countLeft.textContent = counts.red;
+    const cycle = counts.red > 0 ? ((counts.red - 1) % 5) + 1 : 0;
+    const cycleEl = document.getElementById('smashCycle');
+    cycleEl.querySelectorAll('span').forEach((dot,i)=>dot.classList.toggle('filled',i<cycle));
+    cycleEl.setAttribute('aria-label',`Smash cycle: ${cycle} of 5`);
     setDeliveredCount(counts.green);
   }
 
