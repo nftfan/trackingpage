@@ -1,14 +1,15 @@
-<!doctype html>
+<!DOCTYPE html>
+
 <html lang="en">
 <head>
-  <meta charset="utf-8" />
-  <title>LeuvenFlyers · Worker Location Map</title>
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="referrer" content="strict-origin-when-cross-origin" />
-  <meta name="theme-color" content="#0f0f12" />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-  <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
-  <style>
+<meta charset="utf-8"/>
+<title>LeuvenFlyers · Worker Location Map</title>
+<meta content="width=device-width, initial-scale=1, viewport-fit=cover" name="viewport"/>
+<meta content="strict-origin-when-cross-origin" name="referrer"/>
+<meta content="#0f0f12" name="theme-color"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&amp;display=swap" rel="stylesheet"/>
+<link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet"/>
+<style>
     :root { --bg:#0b0b0e; --panel:#141419; --muted:#8b8b95; --text:#f2f2f7; --accent:#4f8cff; --accent-2:#7a5cff; --shadow:none; --radius-lg:12px; --radius-md:10px; }
     *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
     /* Suppress double-tap zoom inside nested scrollers and dialogs as well. */
@@ -674,390 +675,346 @@
     .two-tap-controls .action-symbol{font-size:25px;line-height:1;}
     .two-tap-controls>button:enabled:active{transform:scale(.97);}
     @media(prefers-reduced-motion:reduce){.two-tap-controls>button{transition:none;}}
+
+#clickPatternBar{display:none!important}
+.icon-bar.compact-actions{display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr))!important;gap:3px!important;padding:3px!important;}
+.icon-bar.compact-actions>.icon-btn{grid-column:span 1!important;min-height:42px!important;height:42px!important;padding:3px 1px!important;gap:2px!important;flex-direction:column!important;border-radius:6px!important;}
+.icon-bar.compact-actions>.icon-btn svg{width:17px!important;height:17px!important;}.icon-bar.compact-actions .icon-caption{font-size:8px!important;white-space:nowrap;}
+#shiftPickerBackdrop:not([hidden]){position:fixed;z-index:9996;inset:0;margin:auto;width:min(96vw,480px);height:fit-content;max-height:88dvh;overflow:auto;box-shadow:0 0 0 100vmax #000a!important;}
+
+/* Persistent left rail; all ten controls in their original order. */
+.app{display:grid!important;grid-template-columns:64px minmax(0,1fr);align-items:start;max-width:480px;gap:0!important;}
+.worker-main{min-width:0;display:flex;flex-direction:column;min-height:100dvh;}
+.icon-bar.compact-actions.left-rail{position:sticky;top:0;align-self:start;height:100vh;height:100dvh;max-height:100dvh;overflow-y:auto;display:flex!important;flex-direction:column;flex-wrap:nowrap!important;justify-content:space-between;gap:3px!important;padding:3px!important;border-right:1px solid #34343e!important;}
+.icon-bar.compact-actions.left-rail>.icon-btn{flex:1 0 40px;min-height:40px!important;height:auto!important;width:100%;min-width:0;max-height:90px;padding:2px!important;}
+.left-rail .icon-caption{font-size:9px!important;white-space:normal!important;text-align:center;line-height:1.1!important;}
+.left-rail #dotNavPulse{top:4px;}
+.worker-main .pace-grid{min-width:0;}.worker-main .pace-grid strong{font-size:clamp(11px,3.2vw,17px)!important;}.worker-main .pace-grid small{font-size:9px!important;}
+.loader-overlay button{padding:9px 16px;border:1px solid #64748b;background:#263650;color:white;border-radius:6px;cursor:pointer;}
+#startupNotice{padding:8px;background:#392c17;color:#fde68a;font-size:11px;line-height:1.4;}
+#startupNotice[hidden]{display:none!important;}
 </style>
 </head>
 <body>
-<div id="loaderOverlay" class="loader-overlay">
-  
-  <div class="loader-text">Loading data...</div>
+<div class="loader-overlay" id="loaderOverlay">
+<div class="loader-text">Loading data...</div><button id="startupRetry" hidden type="button">Retry loading</button>
 </div>
+<div class="app"><nav aria-label="Worker controls" class="icon-bar compact-actions left-rail"><button class="icon-btn" id="btnLocate" title="Locate me">
+<svg fill="none" height="20" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="20"><circle cx="12" cy="12" r="7"></circle><line x1="12" x2="12" y1="1" y2="5"></line><line x1="12" x2="12" y1="19" y2="23"></line><line x1="1" x2="5" y1="12" y2="12"></line><line x1="19" x2="23" y1="12" y2="12"></line></svg>
+<span class="icon-caption">Locate</span>
+</button><button aria-label="Navigate to last dot" class="icon-btn" id="btnDotNav" title="Navigate to last dot" type="button">
+<svg aria-hidden="true" id="dotNavIcon" viewbox="0 0 24 24"><circle cx="12" cy="12" fill="none" r="8.5" stroke="currentColor" stroke-width="1.8"></circle><circle cx="12" cy="12" fill="currentColor" r="3.5"></circle></svg>
+<span aria-hidden="true" id="dotNavPulse"></span><span class="icon-caption">Last dot</span>
+</button><button class="icon-btn" id="chatBtn" title="Chat">
+<svg fill="none" height="20" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="20"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+<span class="badge" id="chatBadge">0</span>
+<span class="icon-caption">Chat</span>
+</button><button class="icon-btn" id="cameraBtn" title="Upload Proof">
+<svg fill="none" height="22" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="22"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
+<span class="icon-caption">Camera</span>
+</button><button aria-controls="shiftMistakesBackdrop" aria-haspopup="dialog" aria-label="Current shift mistakes" class="icon-btn danger-icon" id="shiftMistakesBtn" title="Current shift mistakes" type="button">
+<svg aria-hidden="true" fill="none" height="22" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="22"><path d="M10.3 3.9 1.8 18.6A2 2 0 0 0 3.5 21h17a2 2 0 0 0 1.7-2.4L13.7 3.9a2 2 0 0 0-3.4 0Z"></path><path d="M12 9v4M12 17h.01"></path></svg>
+<span aria-atomic="true" aria-live="polite" class="badge" id="shiftMistakesBadge">0</span>
+<span class="icon-caption">Mistakes</span>
+</button>
 
 
-<div class="app">
-  <div class="map-card">
-    <div id="map" role="application" aria-label="Map showing posted dots"></div>
-    <div id="shiftViewStatus" class="shift-view-status" role="status" aria-live="polite"><span id="shiftViewStatusText"></span><button id="showAllDotsBtn" type="button">Show all</button></div>
 
 
 
 
 
 
-  </div>
+<!-- Hidden file input: on mobile the OS chooser offers Camera OR Gallery -->
+<input accept="image/*" id="proofFileInput" style="display:none" type="file"/>
+<button class="icon-btn" id="btnStartWorker" title="Start shift" type="button">
+<svg aria-hidden="true" fill="currentColor" viewbox="0 0 24 24"><path d="M7 4.8a1 1 0 0 1 1.5-.86l12 7.2a1 1 0 0 1 0 1.72l-12 7.2A1 1 0 0 1 7 19.2z"></path></svg>
+<span class="icon-caption" id="workerActionLabel">Start</span>
+</button><button aria-controls="pickupDialog" aria-haspopup="dialog" class="icon-btn" id="pickupBtn" type="button">
+<svg aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" viewbox="0 0 24 24"><path d="m3 7 9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10"></path></svg>
+<span class="icon-caption">Pick up</span>
+</button><button aria-label="Play history" aria-pressed="false" class="icon-btn" id="workerHistory" title="Play history" type="button">
+<svg fill="none" height="20" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="20"><path d="M3 11a9 9 0 1 1 2.6 7"></path><path d="M3 4v7h7"></path><path d="M12 7v5l3 2"></path></svg>
+<span class="icon-caption">History</span>
+</button><button class="icon-btn" id="sendReportBtn" type="button"><svg fill="none" stroke="currentColor" stroke-width="2" viewbox="0 0 24 24"><path d="M3 5h18v14H3z M3 5l9 8 9-8"></path></svg><span class="icon-caption">Send report</span></button><button aria-controls="shiftPickerBackdrop" aria-expanded="false" class="icon-btn" id="campaignStatsToggle" type="button"><svg fill="none" stroke="currentColor" stroke-width="2" viewbox="0 0 24 24"><path d="M4 20V12h4v8 M10 20V4h4v16 M16 20V8h4v12"></path></svg><span class="icon-caption">Camp stats</span></button></nav><main class="worker-main"><div id="startupNotice" role="status" hidden></div>
+<div class="map-card">
+<div aria-label="Map showing posted dots" id="map" role="application"></div>
+<div aria-live="polite" class="shift-view-status" id="shiftViewStatus" role="status"><span id="shiftViewStatusText"></span><button id="showAllDotsBtn" type="button">Show all</button></div>
+</div>
+<div class="map-credits"><a href="https://www.openstreetmap.org/copyright" rel="noopener" target="_blank">© OpenStreetMap contributors</a></div>
+<div class="click-pattern-bar" hidden="" id="clickPatternBar">
+<div class="click-pattern-stream" id="clickPatternStream"></div>
+</div>
+<div aria-label="Mailbox actions" class="controls two-tap-controls" role="group">
+<button aria-label="Record delivered flyer" class="btn-post" disabled="" id="btnPost" type="button">
+<div class="btn-content"><span aria-hidden="true" class="action-symbol">✓</span>Delivered<div class="btn-count" id="countPost">0</div></div>
+</button>
+<button aria-label="Smash — record no-advertising sticker" class="btn-nee" disabled="" id="btnNee" type="button">
+<div class="btn-content"><span aria-hidden="true" class="action-symbol">⊘</span>Smash<div class="btn-count" id="countLeft">0</div></div>
+</button>
+<span hidden="" id="countRight">0</span>
+</div>
+<div aria-label="Shift progress" class="shift-metrics" role="group">
+<div class="flyer-progress" data-pace="idle" id="livePacePanel">
+<div class="camp-header"><strong>Flyers delivered</strong><span id="flyersRemaining">0 / 1,000</span></div>
+<div aria-label="Flyers delivered" aria-valuemax="1000" aria-valuemin="0" aria-valuenow="0" class="prog-bar-container" id="flyerMeter" role="meter"><div class="prog-bar" id="flyerFill" style="width:0%"></div><span hidden="" id="paceTarget" style="left:0%"></span></div>
+<div class="pace-scale"><span>0</span><span>250</span><span>500</span><span>750</span><span>1,000</span></div><div class="pace-status" id="paceStatus">Ready · target 5.6/min</div>
+</div>
+<div class="pace-grid"><div class="pace-tile" id="currentPaceTile"><small>Current pace</small><strong id="currentPace">—</strong></div><div class="pace-tile" id="requiredPaceTile"><small>Required pace</small><strong id="requiredPace">5.6/min</strong></div>
+<div aria-label="Challenge time remaining" class="challenge-chip right inactive" id="challengeTimeChip">
+<svg aria-hidden="true" viewbox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 12l4 2"></path><path class="clock-hand" d="M12 12V6"></path></svg>
+<span class="metric"><small>Time left</small><span class="challenge-value" id="challengeTimeRemaining">3h 00m</span></span>
+</div></div>
+</div>
+<div aria-label="Map selections" class="dropdown-row">
+<label class="dropdown-field"><span>Select segment</span><select id="segSelect"><option value="">None</option></select></label>
+<div hidden="" id="hexSelectGroup"><select aria-label="Hexagon" disabled="" id="hexSelect"><option value="">None</option></select></div>
+<div class="dropdown-field"><span>Campaign</span><button aria-controls="loginBackdrop" aria-haspopup="dialog" class="ff-id-button" id="changeUserBtn" type="button">Enter FF ID</button></div>
+</div>
+<button id="btnLatestDot" style="display:none;"></button>
+<div class="app-inner">
+<header class="shift-summary">
+<div class="worker-line">Worker <strong id="activeWorkerName">—</strong></div>
+<div><small>Shift salary</small><strong id="shiftSalary" role="status">—</strong></div>
+<div id="userPill"><small>FF ID</small><strong id="userPillText">—</strong></div>
+</header>
 
 
-  <div class="map-credits"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a></div>
-
-
-  <div id="clickPatternBar" class="click-pattern-bar">
-    <div id="clickPatternStream" class="click-pattern-stream"></div>
-  </div>
-
-
-  <div class="controls two-tap-controls" role="group" aria-label="Mailbox actions">
-    <button id="btnPost" class="btn-post" type="button" disabled aria-label="Record delivered flyer">
-      <div class="btn-content"><span class="action-symbol" aria-hidden="true">✓</span>Delivered<div class="btn-count" id="countPost">0</div></div>
-    </button>
-    <button id="btnNee" class="btn-nee" type="button" disabled aria-label="Smash — record no-advertising sticker">
-      <div class="btn-content"><span class="action-symbol" aria-hidden="true">⊘</span>Smash<div class="btn-count" id="countLeft">0</div></div>
-    </button>
-    <span hidden id="countRight">0</span>
-  </div>
-
-  <div class="icon-bar" role="group" aria-label="Worker actions">
-    <button id="pickupBtn" class="icon-btn" type="button" aria-haspopup="dialog" aria-controls="pickupDialog">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m3 7 9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10"/></svg>
-      <span class="icon-caption">Pick up</span>
-    </button>
-    <button id="chatBtn" class="icon-btn" title="Chat">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
-      <span id="chatBadge" class="badge">0</span>
-          <span class="icon-caption">Chat</span>
-    </button>
-    <button id="cameraBtn" class="icon-btn" title="Upload Proof">
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
-          <span class="icon-caption">Camera</span>
-    </button>
-    <button id="shiftMistakesBtn" class="icon-btn danger-icon" type="button" title="Current shift mistakes" aria-label="Current shift mistakes" aria-haspopup="dialog" aria-controls="shiftMistakesBackdrop">
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 3.9 1.8 18.6A2 2 0 0 0 3.5 21h17a2 2 0 0 0 1.7-2.4L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4M12 17h.01"/></svg>
-      <span id="shiftMistakesBadge" class="badge" aria-live="polite" aria-atomic="true">0</span>
-      <span class="icon-caption">Mistakes</span>
-    </button>
-    <button id="btnStartWorker" class="icon-btn" type="button" title="Start shift">
-      <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M7 4.8a1 1 0 0 1 1.5-.86l12 7.2a1 1 0 0 1 0 1.72l-12 7.2A1 1 0 0 1 7 19.2z"/></svg>
-      <span class="icon-caption" id="workerActionLabel">Start</span>
-    </button>
-    <button id="btnDotNav" class="icon-btn" type="button" title="Navigate to last dot" aria-label="Navigate to last dot">
-      <svg id="dotNavIcon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="3.5" fill="currentColor"/></svg>
-      <span id="dotNavPulse" aria-hidden="true"></span><span class="icon-caption">Last dot</span>
-    </button>
-    <button id="btnLocate" class="icon-btn" title="Locate me">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7"></circle><line x1="12" y1="1" x2="12" y2="5"></line><line x1="12" y1="19" x2="12" y2="23"></line><line x1="1" y1="12" x2="5" y2="12"></line><line x1="19" y1="12" x2="23" y2="12"></line></svg>
-          <span class="icon-caption">Locate</span>
-    </button>
-    <button id="workerHistory" class="icon-btn" type="button" title="Play history" aria-label="Play history" aria-pressed="false">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11a9 9 0 1 1 2.6 7"/><path d="M3 4v7h7"/><path d="M12 7v5l3 2"/></svg>
-          <span class="icon-caption">History</span>
-    </button>
-    <!-- Hidden file input: on mobile the OS chooser offers Camera OR Gallery -->
-    <input type="file" id="proofFileInput" accept="image/*" style="display:none">
-  </div>
-  <div class="shift-metrics" role="group" aria-label="Shift progress">
-    <div class="flyer-progress" id="livePacePanel" data-pace="idle">
-      <div class="camp-header"><strong>Flyers delivered</strong><span id="flyersRemaining">0 / 1,000</span></div>
-      <div class="prog-bar-container" role="meter" aria-label="Flyers delivered" aria-valuemin="0" aria-valuemax="1000" aria-valuenow="0" id="flyerMeter"><div class="prog-bar" id="flyerFill" style="width:0%"></div><span id="paceTarget" style="left:0%" hidden></span></div>
-      <div class="pace-scale"><span>0</span><span>250</span><span>500</span><span>750</span><span>1,000</span></div><div id="paceStatus" class="pace-status">Ready · target 5.6/min</div>
-    </div>
-    <div class="pace-grid"><div class="pace-tile" id="currentPaceTile"><small>Current pace</small><strong id="currentPace">—</strong></div><div class="pace-tile" id="requiredPaceTile"><small>Required pace</small><strong id="requiredPace">5.6/min</strong></div>
-    <div id="challengeTimeChip" class="challenge-chip right inactive" aria-label="Challenge time remaining">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 12l4 2"/><path class="clock-hand" d="M12 12V6"/></svg>
-      <span class="metric"><small>Time left</small><span id="challengeTimeRemaining" class="challenge-value">3h 00m</span></span>
-    </div></div>
-  </div>
-  <div class="dropdown-row" aria-label="Map selections">
-    <label class="dropdown-field"><span>Select segment</span><select id="segSelect"><option value="">None</option></select></label>
-    <div id="hexSelectGroup" hidden><select id="hexSelect" disabled aria-label="Hexagon"><option value="">None</option></select></div>
-    <div class="dropdown-field"><span>Campaign</span><button id="changeUserBtn" class="ff-id-button" type="button" aria-haspopup="dialog" aria-controls="loginBackdrop">Enter FF ID</button></div>
-  </div>
-
-
-  <button id="btnLatestDot" style="display:none;"></button>
-
-
-  <div class="app-inner">
-    <header class="shift-summary">
-      <div class="worker-line">Worker <strong id="activeWorkerName">—</strong></div>
-      <div><small>Shift salary</small><strong id="shiftSalary" role="status">—</strong></div>
-      <div id="userPill"><small>FF ID</small><strong id="userPillText">—</strong></div>
-    </header>
-    <div class="campaign-progress">
-      <div class="camp-header">
-        <span class="camp-title">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="3"></circle></svg>
+<section aria-label="Campaign stats" aria-modal="true" class="campaign-stats-panel" hidden="" id="shiftPickerBackdrop" role="dialog"><div class="popup-title-row"><h2>Campaign stats</h2><button class="popup-close" id="closeCampStats" type="button">×</button></div><div class="campaign-progress">
+<div class="camp-header">
+<span class="camp-title">
+<svg fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="14"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="3"></circle></svg>
           Campaign Dots
         </span>
-        <span class="camp-percent" id="campPercent" style="display:flex;align-items:center;gap:5px;"></span>
-      </div>
-      <div class="prog-bar-container"><div class="prog-bar" id="campBar"></div></div>
-      <div class="camp-footer">
-        <span>Target: <b id="campDotsFraction" style="color:#34d399;font-family:Menlo,monospace;">0 / —</b></span>
-        <span id="campRem">100% Remaining</span>
-      </div>
-      <div style="height:1px;background:rgba(255,255,255,0.1);margin:8px 0 6px;"></div>
-      <div class="camp-header">
-        <span class="camp-title" style="color:#22c55e;">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+<span class="camp-percent" id="campPercent" style="display:flex;align-items:center;gap:5px;"></span>
+</div>
+<div class="prog-bar-container"><div class="prog-bar" id="campBar"></div></div>
+<div class="camp-footer">
+<span>Target: <b id="campDotsFraction" style="color:#34d399;font-family:Menlo,monospace;">0 / —</b></span>
+<span id="campRem">100% Remaining</span>
+</div>
+<div style="height:1px;background:rgba(255,255,255,0.1);margin:8px 0 6px;"></div>
+<div class="camp-header">
+<span class="camp-title" style="color:#22c55e;">
+<svg fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="16"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
           Total Connections
         </span>
-        <span class="camp-percent" id="connCount" style="color:#22c55e;font-size:15px;">0</span>
-      </div>
-      <div class="camp-header" style="margin-top:8px;color:#34d399;"><span>Total green dots</span><strong id="campaignGreenTotal">0</strong></div>
-      <div class="camp-header" style="color:#f87171;"><span>Total red dots</span><strong id="campaignRedTotal">0</strong></div>
-      <div class="camp-header" style="border-top:1px solid rgba(255,255,255,.1);padding-top:6px;"><span>Total dots (green + red)</span><strong id="campaignAllDotTotal">0</strong></div>
-
-
-    </div>
-    <div class="report-actions">
-      <button id="campaignStatsToggle" class="campaign-stats-toggle" type="button" aria-expanded="false" aria-controls="shiftPickerBackdrop">Camp Stats</button>
-      <button id="sendReportBtn" class="campaign-stats-toggle" type="button">Send Report</button>
-    </div>
-    <section id="shiftPickerBackdrop" class="campaign-stats-panel" aria-label="Campaign stats" hidden>
-      <div class="salary-tabs" role="tablist" aria-label="Campaign stats">
-        <button id="mistakesTab" type="button" role="tab" aria-selected="true" aria-controls="mistakesPanel">Mistakes</button>
-        <button id="shiftsTab" type="button" role="tab" aria-selected="false" aria-controls="shiftPickerList" tabindex="-1">Shifts</button>
-        <button id="salariesTab" type="button" role="tab" aria-selected="false" aria-controls="salariesPanel" tabindex="-1">Salaries</button>
-        <button id="pickupTab" type="button" role="tab" aria-selected="false" aria-controls="pickupPanel" tabindex="-1">Pickup</button>
-      </div>
-      <div id="mistakesPanel" role="tabpanel" aria-labelledby="mistakesTab" tabindex="0">
-      <section class="mistakes-section" aria-labelledby="mistakesTitle">
-        <div class="camp-header"><strong id="mistakesTitle">Mistakes</strong><span id="mistakesCount">0</span></div>
-        <div class="mistakes-table-wrap">
-          <table class="mistakes-table"><thead><tr><th scope="col">Promoter / shift</th><th scope="col">Time</th><th scope="col">Mistake</th></tr></thead><tbody id="mistakesRows"><tr><td colspan="3">No mistakes logged.</td></tr></tbody></table>
-        </div>
-      </section>
-      </div>
-      <div id="shiftPickerList" class="shift-picker-list" role="tabpanel" aria-labelledby="shiftsTab" tabindex="0" hidden></div>
-      <div id="pickupPanel" role="tabpanel" aria-labelledby="pickupTab" tabindex="0" hidden>
-        <div class="salaries-scroll"><table class="salaries-table"><thead><tr><th>Entry</th><th>First name</th><th>Date</th><th>Flyers</th><th>Photo proof</th></tr></thead><tbody id="pickupRows"></tbody></table></div>
-        <div id="pickupListStatus" class="shift-picker-empty" role="status"></div>
-      </div>
-      <div id="salariesPanel" role="tabpanel" aria-labelledby="salariesTab" tabindex="0" hidden></div>
-    </section>
-  </div>
+<span class="camp-percent" id="connCount" style="color:#22c55e;font-size:15px;">0</span>
 </div>
-
-
-<div id="toast" class="toast" role="status" aria-live="polite"></div>
-
-
+<div class="camp-header" style="margin-top:8px;color:#34d399;"><span>Total green dots</span><strong id="campaignGreenTotal">0</strong></div>
+<div class="camp-header" style="color:#f87171;"><span>Total red dots</span><strong id="campaignRedTotal">0</strong></div>
+<div class="camp-header" style="border-top:1px solid rgba(255,255,255,.1);padding-top:6px;"><span>Total dots (green + red)</span><strong id="campaignAllDotTotal">0</strong></div>
+</div>
+<div aria-label="Campaign stats" class="salary-tabs" role="tablist">
+<button aria-controls="mistakesPanel" aria-selected="true" id="mistakesTab" role="tab" type="button">Mistakes</button>
+<button aria-controls="shiftPickerList" aria-selected="false" id="shiftsTab" role="tab" tabindex="-1" type="button">Shifts</button>
+<button aria-controls="salariesPanel" aria-selected="false" id="salariesTab" role="tab" tabindex="-1" type="button">Salaries</button>
+<button aria-controls="pickupPanel" aria-selected="false" id="pickupTab" role="tab" tabindex="-1" type="button">Pickup</button>
+</div>
+<div aria-labelledby="mistakesTab" id="mistakesPanel" role="tabpanel" tabindex="0">
+<section aria-labelledby="mistakesTitle" class="mistakes-section">
+<div class="camp-header"><strong id="mistakesTitle">Mistakes</strong><span id="mistakesCount">0</span></div>
+<div class="mistakes-table-wrap">
+<table class="mistakes-table"><thead><tr><th scope="col">Promoter / shift</th><th scope="col">Time</th><th scope="col">Mistake</th></tr></thead><tbody id="mistakesRows"><tr><td colspan="3">No mistakes logged.</td></tr></tbody></table>
+</div>
+</section>
+</div>
+<div aria-labelledby="shiftsTab" class="shift-picker-list" hidden="" id="shiftPickerList" role="tabpanel" tabindex="0"></div>
+<div aria-labelledby="pickupTab" hidden="" id="pickupPanel" role="tabpanel" tabindex="0">
+<div class="salaries-scroll"><table class="salaries-table"><thead><tr><th>Entry</th><th>First name</th><th>Date</th><th>Flyers</th><th>Photo proof</th></tr></thead><tbody id="pickupRows"></tbody></table></div>
+<div class="shift-picker-empty" id="pickupListStatus" role="status"></div>
+</div>
+<div aria-labelledby="salariesTab" hidden="" id="salariesPanel" role="tabpanel" tabindex="0"></div>
+<button class="btn-modal" id="identityBtn" type="button">Change promoter / Admin</button></section>
+</div>
+</main>
+</div>
+<div aria-live="polite" class="toast" id="toast" role="status"></div>
 <!-- Modals -->
-<div id="loginBackdrop" class="modal-backdrop" aria-modal="true" role="dialog">
-  <div class="modal">
-    <div class="popup-title-row"><h2>Enter FF ID</h2><button id="closeLogin" class="popup-close" type="button" aria-label="Close FF ID popup">&times;</button></div>
-    <p style="font-size:12px;color:var(--muted);margin-bottom:12px;">3–10 letters/numbers, e.g. FF001.</p>
-    <div class="input-row">
-      <input id="userIdInput" class="input" type="text" placeholder="e.g. FF993" autocomplete="off" autocapitalize="characters" maxlength="12" inputmode="text">
-      <button id="userJoinBtn" class="btn-modal">Join</button>
-    </div>
-    <div id="loginError" class="error"></div>
-  </div>
+<div aria-modal="true" class="modal-backdrop" id="loginBackdrop" role="dialog">
+<div class="modal">
+<div class="popup-title-row"><h2>Enter FF ID</h2><button aria-label="Close FF ID popup" class="popup-close" id="closeLogin" type="button">×</button></div>
+<p style="font-size:12px;color:var(--muted);margin-bottom:12px;">3–10 letters/numbers, e.g. FF001.</p>
+<div class="input-row">
+<input autocapitalize="characters" autocomplete="off" class="input" id="userIdInput" inputmode="text" maxlength="12" placeholder="e.g. FF993" type="text"/>
+<button class="btn-modal" id="userJoinBtn">Join</button>
 </div>
-
-
-<div id="workerBackdrop" class="worker-backdrop" aria-modal="true" role="dialog">
-  <div class="worker-modal compact-sheet-card">
-    <div class="popup-title-row"><div class="modal-kicker">START SESSION</div><button id="closeWorker" class="popup-close" type="button" aria-label="Close start session popup">&times;</button></div>
-    <h2 id="workerModalTitle">Worker</h2>
-    <p class="modal-helper">Enter your first name. Shift numbers are assigned automatically.</p>
-    <div class="input-row">
-      <input id="workerNameInput" class="input" type="text" placeholder="e.g. Tom" maxlength="24" autocomplete="off">
-      <button id="workerSaveBtn" class="btn-modal">Start</button>
-    </div>
-    <div id="adminPinWrap" class="admin-pin-wrap">
-      <label for="adminPinInput">Admin PIN</label>
-      <input id="adminPinInput" class="input" type="password" inputmode="numeric" maxlength="6" placeholder="6-digit PIN" autocomplete="off">
-    </div>
-    <div id="workerError" class="error"></div>
-    <button id="endWorkerShift" class="btn-modal" type="button" style="margin-top:12px;background:#b91c1c" hidden>End shift</button>
-  </div>
+<div class="error" id="loginError"></div>
 </div>
-
-
-<div id="shiftMistakesBackdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="shiftMistakesTitle">
-  <div class="modal">
-    <div class="popup-title-row"><h2 id="shiftMistakesTitle">Current shift mistakes</h2><button id="closeShiftMistakes" class="popup-close" type="button" aria-label="Close shift mistakes">&times;</button></div>
-    <p id="shiftMistakesStatus" class="modal-helper" role="status" aria-live="polite"></p>
-    <div class="mistakes-table-wrap"><table class="mistakes-table"><thead><tr><th scope="col">Time</th><th scope="col">Mistake</th></tr></thead><tbody id="shiftMistakesRows"></tbody></table></div>
-  </div>
 </div>
-
-
-<dialog id="pickupProofDialog" aria-labelledby="pickupProofTitle">
-  <div class="popup-title-row"><h2 id="pickupProofTitle">Photo proof</h2><form method="dialog"><button class="popup-close" aria-label="Close photo proof">&times;</button></form></div>
-  <p id="pickupProofMessage" role="status"></p>
-  <img id="pickupProofImage" alt="Flyer photo proof" hidden>
+<div aria-modal="true" class="worker-backdrop" id="workerBackdrop" role="dialog">
+<div class="worker-modal compact-sheet-card">
+<div class="popup-title-row"><div class="modal-kicker">START SESSION</div><button aria-label="Close start session popup" class="popup-close" id="closeWorker" type="button">×</button></div>
+<h2 id="workerModalTitle">Worker</h2>
+<p class="modal-helper">Enter your first name. Shift numbers are assigned automatically.</p>
+<div class="input-row">
+<input autocomplete="off" class="input" id="workerNameInput" maxlength="24" placeholder="e.g. Tom" type="text"/>
+<button class="btn-modal" id="workerSaveBtn">Start</button>
+</div>
+<div class="admin-pin-wrap" id="adminPinWrap">
+<label for="adminPinInput">Admin PIN</label>
+<input autocomplete="off" class="input" id="adminPinInput" inputmode="numeric" maxlength="6" placeholder="6-digit PIN" type="password"/>
+</div>
+<div class="error" id="workerError"></div>
+<button class="btn-modal" hidden="" id="endWorkerShift" style="margin-top:12px;background:#b91c1c" type="button">End shift</button>
+</div>
+</div>
+<div aria-labelledby="shiftMistakesTitle" aria-modal="true" class="modal-backdrop" id="shiftMistakesBackdrop" role="dialog">
+<div class="modal">
+<div class="popup-title-row"><h2 id="shiftMistakesTitle">Current shift mistakes</h2><button aria-label="Close shift mistakes" class="popup-close" id="closeShiftMistakes" type="button">×</button></div>
+<p aria-live="polite" class="modal-helper" id="shiftMistakesStatus" role="status"></p>
+<div class="mistakes-table-wrap"><table class="mistakes-table"><thead><tr><th scope="col">Time</th><th scope="col">Mistake</th></tr></thead><tbody id="shiftMistakesRows"></tbody></table></div>
+</div>
+</div>
+<dialog aria-labelledby="pickupProofTitle" id="pickupProofDialog">
+<div class="popup-title-row"><h2 id="pickupProofTitle">Photo proof</h2><form method="dialog"><button aria-label="Close photo proof" class="popup-close">×</button></form></div>
+<p id="pickupProofMessage" role="status"></p>
+<img alt="Flyer photo proof" hidden="" id="pickupProofImage"/>
 </dialog>
-
-
-<dialog id="pickupDialog" aria-labelledby="pickupHeading">
-  <div class="popup-title-row"><h2 id="pickupHeading"></h2><button id="pickupClose" class="popup-close" type="button" aria-label="Close">&times;</button></div>
-  <form id="pickupForm"><fieldset id="pickupFields">
-    <div class="salary-tabs" role="tablist" aria-label="Entry type">
-      <button type="button" role="tab" id="pickupMode" aria-controls="pickupInputs" aria-selected="true">Pick up</button>
-      <button type="button" role="tab" id="returnMode" aria-controls="pickupInputs" aria-selected="false" tabindex="-1">Return</button>
-    </div>
-    <div id="pickupInputs" role="tabpanel" aria-labelledby="pickupMode">
-      <label>First name<input class="input" name="firstName" autocomplete="given-name" maxlength="80" required></label>
-      <label>Number of flyers<input class="input" name="flyers" type="number" inputmode="numeric" min="1" step="1" required></label>
-      <label>Upload photo proof<input id="pickupPhoto" name="photo" type="file" accept="image/*" required></label>
-      <button id="pickupSave" class="btn-modal" type="submit">Save pickup</button>
-    </div>
-    <p id="pickupStatus" role="status"></p>
-  </fieldset></form>
+<dialog aria-labelledby="pickupHeading" id="pickupDialog">
+<div class="popup-title-row"><h2 id="pickupHeading"></h2><button aria-label="Close" class="popup-close" id="pickupClose" type="button">×</button></div>
+<form id="pickupForm"><fieldset id="pickupFields">
+<div aria-label="Entry type" class="salary-tabs" role="tablist">
+<button aria-controls="pickupInputs" aria-selected="true" id="pickupMode" role="tab" type="button">Pick up</button>
+<button aria-controls="pickupInputs" aria-selected="false" id="returnMode" role="tab" tabindex="-1" type="button">Return</button>
+</div>
+<div aria-labelledby="pickupMode" id="pickupInputs" role="tabpanel">
+<label>First name<input autocomplete="given-name" class="input" maxlength="80" name="firstName" required=""/></label>
+<label>Number of flyers<input class="input" inputmode="numeric" min="1" name="flyers" required="" step="1" type="number"/></label>
+<label>Upload photo proof<input accept="image/*" id="pickupPhoto" name="photo" required="" type="file"/></label>
+<button class="btn-modal" id="pickupSave" type="submit">Save pickup</button>
+</div>
+<p id="pickupStatus" role="status"></p>
+</fieldset></form>
 </dialog>
-
-
-<div id="chatBackdrop" class="chat-backdrop" aria-modal="true" role="dialog">
-  <div class="chat-modal">
-    <div class="chat-header">
-      <h2>Team Chat (Today)</h2>
-      <button id="closeChatBtn" class="close-btn" aria-label="Close chat">&times;</button>
-    </div>
-    <div class="chat-messages" id="chatMessages"><div style="text-align:center;color:var(--muted);font-size:10px;margin-top:10px;">No messages yet today.</div></div>
-    <div class="chat-input-area">
-      <input id="chatInput" class="input chat-input" type="text" placeholder="Type a message..." autocomplete="off">
-      <button id="chatSendBtn" class="btn-chat-send">Send</button>
-    </div>
-  </div>
+<div aria-modal="true" class="chat-backdrop" id="chatBackdrop" role="dialog">
+<div class="chat-modal">
+<div class="chat-header">
+<h2>Team Chat (Today)</h2>
+<button aria-label="Close chat" class="close-btn" id="closeChatBtn">×</button>
 </div>
-
-
-<div id="adminBackdrop" class="modal-backdrop sheet-backdrop" aria-modal="true" role="dialog">
-  <div class="bottom-sheet admin-sheet">
-    <div class="sheet-handle"></div>
-    <div class="sheet-head">
-      <div>
-        <div class="sheet-kicker">ADMIN MODE</div>
-        <div class="sheet-title">Campaign controls</div>
-      </div>
-      <button id="closeAdminPanel" class="sheet-close" type="button" aria-label="Close campaign controls">&times;</button>
-    </div>
-
-
-    <div class="admin-campaign-chip"><span>Campaign ID</span><strong id="adminCampaignId">—</strong></div>
-
-
-    <div class="admin-section">
-      <div class="admin-section-head">
-        <span>Campaign dot target</span>
-        <strong id="adminCurrentTarget">Not set</strong>
-      </div>
-      <div class="admin-action-row">
-        <input id="adminTargetInput" class="input admin-number-input" type="number" min="1" step="1" inputmode="numeric" placeholder="e.g. 10000">
-        <button id="adminSaveTarget" class="btn-modal admin-action-btn" type="button">Save</button>
-      </div>
-      <div class="admin-note">This replaces the fixed campaign target and is saved for this campaign ID.</div>
-    </div>
-
-
-
-
-    <div class="admin-section">
-      <div class="admin-section-head">
-        <label for="adminSalaryInput">Shift salary (€)</label>
-        <strong id="adminCurrentSalary">Not set</strong>
-      </div>
-      <div class="admin-action-row">
-        <input id="adminSalaryInput" class="input admin-number-input" type="text" inputmode="decimal" placeholder="e.g. 45.00" autocomplete="off">
-        <button id="adminSaveSalary" class="btn-modal admin-action-btn" type="button">Save</button>
-      </div>
-      <div class="admin-note">Salary per shift for the FF ID shown above. Appears next to Start for everyone using this ID. Leave empty and save to clear.</div>
-      <div id="adminSalaryStatus" class="admin-note" role="status" aria-live="polite"></div>
-    </div>
-
-
-    <button id="adminSegmentsBtn" class="btn-modal" type="button" style="width:100%;margin-top:10px">Manage segments</button>
-    <button id="adminExitBtn" class="admin-exit-btn" type="button">Exit admin mode</button>
-  </div>
+<div class="chat-messages" id="chatMessages"><div style="text-align:center;color:var(--muted);font-size:10px;margin-top:10px;">No messages yet today.</div></div>
+<div class="chat-input-area">
+<input autocomplete="off" class="input chat-input" id="chatInput" placeholder="Type a message..." type="text"/>
+<button class="btn-chat-send" id="chatSendBtn">Send</button>
 </div>
-
-
-
-
-<div id="adminSegmentsBackdrop" class="modal-backdrop sheet-backdrop" role="dialog" aria-modal="true" aria-labelledby="adminSegmentsTitle">
-  <div class="bottom-sheet admin-sheet">
-    <div class="sheet-handle"></div>
-    <div class="sheet-head">
-      <div><div class="sheet-kicker">ADMIN · SEGMENT ASSIGNMENTS</div><div id="adminSegmentsTitle" class="sheet-title">Segments for <span id="segmentsCampaignId">—</span></div></div>
-      <button id="closeAdminSegments" class="sheet-close" type="button" aria-label="Close segment assignments">&times;</button>
-    </div>
-    <p class="admin-note">Select the segments available when this FF ID is entered. No selection means no segments. Save to apply changes.</p>
-    <div style="display:flex;gap:8px;margin:10px 0">
-      <button id="segmentsSelectAll" class="btn-modal" type="button">Select all</button>
-      <button id="segmentsClearAll" class="btn-modal" type="button">Clear all</button>
-    </div>
-    <div id="adminSegmentsList" style="max-height:45vh;overflow-y:auto"></div>
-    <p id="adminSegmentsStatus" class="admin-note" role="status" aria-live="polite"></p>
-    <button id="saveAdminSegments" class="btn-modal" type="button" style="width:100%;margin-top:12px">Save segments</button>
-  </div>
 </div>
-
-
-<div id="shiftDashBackdrop" class="modal-backdrop sheet-backdrop" aria-modal="true" role="dialog">
-  <div id="shiftDashModal" class="bottom-sheet shift-summary-sheet">
-    <div class="sheet-handle"></div>
-    <div class="sheet-head summary-head">
-      <div>
-        <div class="sheet-kicker">SHIFT SUMMARY</div>
-        <div id="sdShiftName" class="sheet-title">—</div>
-      </div>
-      <div class="sheet-head-actions">
-        <button id="backToShiftPicker" class="sheet-back-btn" type="button">← Back</button>
-        <button id="closeShiftDash" class="sheet-close" type="button" aria-label="Close shift summary">&times;</button>
-      </div>
-    </div>
-
-
-    <div class="summary-meta-row">
-      <div class="summary-meta-cell"><span>Date</span><strong id="sdDate">—</strong></div>
-      <div class="summary-meta-cell"><span>Time worked</span><strong id="sdTimeWorked">00h 00m</strong></div>
-    </div>
-
-
-    <div class="summary-section-label">Earnings <span id="sdFullShift" class="full-shift-badge" hidden>Full shift</span></div>
-    <div class="shift-earnings"><strong id="sdEarnings">—</strong></div>
-    <div class="summary-section-label">Dots</div>
-    <div class="summary-dot-grid">
-      <div class="summary-dot-card green"><i></i><span>Delivered</span><strong id="sdGreen">0</strong></div>
-      <div class="summary-dot-card red"><i></i><span>Smash</span><strong id="sdRed">0</strong></div>
-
-    </div>
-
-
-
-
-
-
-  </div>
 </div>
-
-
-
-
-<dialog id="reportDialog" aria-labelledby="reportHeading">
-  <div class="popup-title-row"><h2 id="reportHeading" style="font-size:16px">Shift report</h2><button id="reportClose" class="popup-close" type="button" aria-label="Close report">×</button></div>
-  <div id="reportMeta" style="font-size:12px;line-height:1.5;overflow-wrap:anywhere"></div>
-  <div class="summary-dot-grid" style="margin:7px 0">
-
-    <div class="summary-dot-card green"><i></i><span>Delivered</span><strong id="reportGreen">0</strong><small></small></div>
-    <div class="summary-dot-card red"><i></i><span>Smash</span><strong id="reportRed">0</strong><small></small></div>
-  </div>
-  <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px"><span>Requested payment (admin salary)</span><strong id="reportAmount"></strong></div>
-  <p class="report-instructions">Send one report per shift on the same day you complete your work. If you complete two shifts, send two separate reports.</p>
-  <label for="reportNotes" style="font-size:11px;font-weight:700">Additional notes (optional)</label>
-  <textarea id="reportNotes" rows="2" placeholder="Early departure, early completion, promised bonuses or other agreed amounts…"></textarea>
-  <div style="font-size:10px;color:#aab7cc;margin-top:6px">EMAIL PREVIEW · info@leuvenflyers.com</div>
-  <div id="reportSubject"></div><pre id="reportPreview"></pre>
-  <div id="reportStatus" role="status"></div>
-  <div class="report-send-row"><button id="reportCancel" type="button">Close</button><button id="reportSend" type="button">Send</button></div>
+<div aria-modal="true" class="modal-backdrop sheet-backdrop" id="adminBackdrop" role="dialog">
+<div class="bottom-sheet admin-sheet">
+<div class="sheet-handle"></div>
+<div class="sheet-head">
+<div>
+<div class="sheet-kicker">ADMIN MODE</div>
+<div class="sheet-title">Campaign controls</div>
+</div>
+<button aria-label="Close campaign controls" class="sheet-close" id="closeAdminPanel" type="button">×</button>
+</div>
+<div class="admin-campaign-chip"><span>Campaign ID</span><strong id="adminCampaignId">—</strong></div>
+<div class="admin-section">
+<div class="admin-section-head">
+<span>Campaign dot target</span>
+<strong id="adminCurrentTarget">Not set</strong>
+</div>
+<div class="admin-action-row">
+<input class="input admin-number-input" id="adminTargetInput" inputmode="numeric" min="1" placeholder="e.g. 10000" step="1" type="number"/>
+<button class="btn-modal admin-action-btn" id="adminSaveTarget" type="button">Save</button>
+</div>
+<div class="admin-note">This replaces the fixed campaign target and is saved for this campaign ID.</div>
+</div>
+<div class="admin-section">
+<div class="admin-section-head">
+<label for="adminSalaryInput">Shift salary (€)</label>
+<strong id="adminCurrentSalary">Not set</strong>
+</div>
+<div class="admin-action-row">
+<input autocomplete="off" class="input admin-number-input" id="adminSalaryInput" inputmode="decimal" placeholder="e.g. 45.00" type="text"/>
+<button class="btn-modal admin-action-btn" id="adminSaveSalary" type="button">Save</button>
+</div>
+<div class="admin-note">Salary per shift for the FF ID shown above. Appears next to Start for everyone using this ID. Leave empty and save to clear.</div>
+<div aria-live="polite" class="admin-note" id="adminSalaryStatus" role="status"></div>
+</div>
+<button class="btn-modal" id="adminSegmentsBtn" style="width:100%;margin-top:10px" type="button">Manage segments</button>
+<button class="admin-exit-btn" id="adminExitBtn" type="button">Exit admin mode</button>
+</div>
+</div>
+<div aria-labelledby="adminSegmentsTitle" aria-modal="true" class="modal-backdrop sheet-backdrop" id="adminSegmentsBackdrop" role="dialog">
+<div class="bottom-sheet admin-sheet">
+<div class="sheet-handle"></div>
+<div class="sheet-head">
+<div><div class="sheet-kicker">ADMIN · SEGMENT ASSIGNMENTS</div><div class="sheet-title" id="adminSegmentsTitle">Segments for <span id="segmentsCampaignId">—</span></div></div>
+<button aria-label="Close segment assignments" class="sheet-close" id="closeAdminSegments" type="button">×</button>
+</div>
+<p class="admin-note">Select the segments available when this FF ID is entered. No selection means no segments. Save to apply changes.</p>
+<div style="display:flex;gap:8px;margin:10px 0">
+<button class="btn-modal" id="segmentsSelectAll" type="button">Select all</button>
+<button class="btn-modal" id="segmentsClearAll" type="button">Clear all</button>
+</div>
+<div id="adminSegmentsList" style="max-height:45vh;overflow-y:auto"></div>
+<p aria-live="polite" class="admin-note" id="adminSegmentsStatus" role="status"></p>
+<button class="btn-modal" id="saveAdminSegments" style="width:100%;margin-top:12px" type="button">Save segments</button>
+</div>
+</div>
+<div aria-modal="true" class="modal-backdrop sheet-backdrop" id="shiftDashBackdrop" role="dialog">
+<div class="bottom-sheet shift-summary-sheet" id="shiftDashModal">
+<div class="sheet-handle"></div>
+<div class="sheet-head summary-head">
+<div>
+<div class="sheet-kicker">SHIFT SUMMARY</div>
+<div class="sheet-title" id="sdShiftName">—</div>
+</div>
+<div class="sheet-head-actions">
+<button class="sheet-back-btn" id="backToShiftPicker" type="button">← Back</button>
+<button aria-label="Close shift summary" class="sheet-close" id="closeShiftDash" type="button">×</button>
+</div>
+</div>
+<div class="summary-meta-row">
+<div class="summary-meta-cell"><span>Date</span><strong id="sdDate">—</strong></div>
+<div class="summary-meta-cell"><span>Time worked</span><strong id="sdTimeWorked">00h 00m</strong></div>
+</div>
+<div class="summary-section-label">Earnings <span class="full-shift-badge" hidden="" id="sdFullShift">Full shift</span></div>
+<div class="shift-earnings"><strong id="sdEarnings">—</strong></div>
+<div class="summary-section-label">Dots</div>
+<div class="summary-dot-grid">
+<div class="summary-dot-card green"><i></i><span>Delivered</span><strong id="sdGreen">0</strong></div>
+<div class="summary-dot-card red"><i></i><span>Smash</span><strong id="sdRed">0</strong></div>
+</div>
+</div>
+</div>
+<dialog aria-labelledby="reportHeading" id="reportDialog">
+<div class="popup-title-row"><h2 id="reportHeading" style="font-size:16px">Shift report</h2><button aria-label="Close report" class="popup-close" id="reportClose" type="button">×</button></div>
+<div id="reportMeta" style="font-size:12px;line-height:1.5;overflow-wrap:anywhere"></div>
+<div class="summary-dot-grid" style="margin:7px 0">
+<div class="summary-dot-card green"><i></i><span>Delivered</span><strong id="reportGreen">0</strong><small></small></div>
+<div class="summary-dot-card red"><i></i><span>Smash</span><strong id="reportRed">0</strong><small></small></div>
+</div>
+<div style="display:flex;justify-content:space-between;align-items:center;font-size:11px"><span>Requested payment (admin salary)</span><strong id="reportAmount"></strong></div>
+<p class="report-instructions">Send one report per shift on the same day you complete your work. If you complete two shifts, send two separate reports.</p>
+<label for="reportNotes" style="font-size:11px;font-weight:700">Additional notes (optional)</label>
+<textarea id="reportNotes" placeholder="Early departure, early completion, promised bonuses or other agreed amounts…" rows="2"></textarea>
+<div style="font-size:10px;color:#aab7cc;margin-top:6px">EMAIL PREVIEW · info@leuvenflyers.com</div>
+<div id="reportSubject"></div><pre id="reportPreview"></pre>
+<div id="reportStatus" role="status"></div>
+<div class="report-send-row"><button id="reportCancel" type="button">Close</button><button id="reportSend" type="button">Send</button></div>
 </dialog>
+<script>
+(function(){
+ const overlay=document.getElementById('loaderOverlay'), retry=document.getElementById('startupRetry');
+ retry.addEventListener('click',()=>location.reload());
+ function stalled(){if(overlay.classList.contains('hidden'))return;
+  if(window.__lfStartupComplete){overlay.classList.add('hidden');const n=document.getElementById('startupNotice');n.hidden=false;n.textContent='Still waiting for Firebase. Check your connection or re-enter your FF ID.';}
+  else{overlay.querySelector('.loader-text').textContent='App could not finish loading. Check your connection and retry.';retry.hidden=false;}
+ }
+ setTimeout(stalled,12000);
+ window.addEventListener('error',e=>{if(!window.__lfStartupComplete){console.error(e.error||e.message);stalled();}});
+ window.addEventListener('unhandledrejection',e=>{if(!window.__lfStartupComplete){console.error(e.reason);stalled();}});
+})();
+</script>
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-
-
-<dialog id="endShiftDialog" aria-labelledby="endShiftHeading" aria-describedby="endShiftMessage">
-  <h2 id="endShiftHeading">End shift?</h2>
-  <p id="endShiftMessage"></p>
-  <div class="end-shift-actions"><button type="button" id="cancelEndShift" autofocus>Keep working</button><button type="button" id="confirmEndShiftYes">End shift</button></div>
+<dialog aria-describedby="endShiftMessage" aria-labelledby="endShiftHeading" id="endShiftDialog">
+<h2 id="endShiftHeading">End shift?</h2>
+<p id="endShiftMessage"></p>
+<div class="end-shift-actions"><button autofocus="" id="cancelEndShift" type="button">Keep working</button><button id="confirmEndShiftYes" type="button">End shift</button></div>
 </dialog>
 <script>
   // Cancel the browser's double-click action after both individual clicks have fired.
@@ -1068,6 +1025,7 @@
   import { getDatabase, ref, push, query, orderByChild, startAt, limitToLast, serverTimestamp, onValue, set, update, get, off, remove, runTransaction } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-database.js";
 
 
+  const safeStorage={getItem(key){try{return window.localStorage.getItem(key);}catch{return null;}},setItem(key,value){try{window.localStorage.setItem(key,value);}catch{}},removeItem(key){try{window.localStorage.removeItem(key);}catch{}}};
   const firebaseConfig = {
     apiKey: "AIzaSyA6w6auszWRniQfZCjb4nXE_bq9Mzt9dOs",
     authDomain: "betbtc-6d881.firebaseapp.com",
@@ -1933,19 +1891,19 @@
   // ── Click pattern bar ─────────────────────────────────────────────────────
   function loadLocalClicks(userId) {
     try {
-      localClicks = (JSON.parse(localStorage.getItem(`dotPoster:clicks:${userId}`)) || []).map(c=>c.c==='orange'?{...c,c:'green'}:c).filter(c=>['green','red'].includes(c.c)||['pause','upload','trophy'].includes(c.c));
-      globalAbsDCount = parseInt(localStorage.getItem(`dotPoster:absD:${userId}`) || '0', 10);
-      globalAbsPCount = parseInt(localStorage.getItem(`dotPoster:absP:${userId}`) || '0', 10);
+      localClicks = (JSON.parse(safeStorage.getItem(`dotPoster:clicks:${userId}`)) || []).map(c=>c.c==='orange'?{...c,c:'green'}:c).filter(c=>['green','red'].includes(c.c)||['pause','upload','trophy'].includes(c.c));
+      globalAbsDCount = parseInt(safeStorage.getItem(`dotPoster:absD:${userId}`) || '0', 10);
+      globalAbsPCount = parseInt(safeStorage.getItem(`dotPoster:absP:${userId}`) || '0', 10);
       if (localClicks.length > 50) localClicks = localClicks.slice(-50);
       renderLocalClicks();
     } catch(e) { localClicks = []; globalAbsDCount = 0; globalAbsPCount = 0; }
   }
   function addLocalClick(color) {
     if (!currentUserId) return;
-    const lastTs = localStorage.getItem(`dotPoster:lastClickTs:${currentUserId}`) || Date.now();
+    const lastTs = safeStorage.getItem(`dotPoster:lastClickTs:${currentUserId}`) || Date.now();
     const now = Date.now(), diff = now - lastTs;
     if (diff > 60000 && localClicks.length > 0) localClicks.push({ type: 'pause', mins: Math.floor(diff/60000) });
-    localStorage.setItem(`dotPoster:lastClickTs:${currentUserId}`, now);
+    safeStorage.setItem(`dotPoster:lastClickTs:${currentUserId}`, now);
     if (color === 'green') {
       globalAbsPCount++;
       localClicks.push({ c: 'green' });
@@ -1956,9 +1914,9 @@
       if (globalAbsDCount % 300 === 0) localClicks.push({ type: 'upload' });
     }
     if (localClicks.length > 50) localClicks = localClicks.slice(-50);
-    localStorage.setItem(`dotPoster:clicks:${currentUserId}`, JSON.stringify(localClicks));
-    localStorage.setItem(`dotPoster:absD:${currentUserId}`, globalAbsDCount);
-    localStorage.setItem(`dotPoster:absP:${currentUserId}`, globalAbsPCount);
+    safeStorage.setItem(`dotPoster:clicks:${currentUserId}`, JSON.stringify(localClicks));
+    safeStorage.setItem(`dotPoster:absD:${currentUserId}`, globalAbsDCount);
+    safeStorage.setItem(`dotPoster:absP:${currentUserId}`, globalAbsPCount);
     renderLocalClicks();
   }
   const historyItems = new Map();
@@ -2031,7 +1989,7 @@
     if (!Number.isFinite(ts) || challengeStartAt) return;
     challengeStartAt = ts;
     const key = challengeWorkerKey();
-    if (key) localStorage.setItem(key, String(ts));
+    if (key) safeStorage.setItem(key, String(ts));
     const cRef = challengeFirebaseRef();
     if (cRef) update(cRef,{startAt:ts,endAt:ts+CHALLENGE_MS,deliveredPosts:0,targetPosts:CHALLENGE_TARGET_POSTS,durationMinutes:CHALLENGE_DURATION_MINUTES,updatedAt:Date.now()}).catch(()=>{});
   }
@@ -2061,7 +2019,7 @@
   function loadStoredChallengeStart() {
     const key = challengeWorkerKey();
     if (!key) return null;
-    const value = Number(localStorage.getItem(key));
+    const value = Number(safeStorage.getItem(key));
     return Number.isFinite(value) && value > 0 ? value : null;
   }
 
@@ -2276,7 +2234,7 @@
     challengeStartAt = firebaseStart || storedStart || firstDelivery || null;
     if (challengeStartAt) {
       const key = challengeWorkerKey();
-      if (key) localStorage.setItem(key, String(challengeStartAt));
+      if (key) safeStorage.setItem(key, String(challengeStartAt));
     }
     syncProofReminder();
     displayDeliveryTime(deliveries[deliveries.length - 1]);
@@ -2380,7 +2338,7 @@
     if (active) {
       const shift = {key, start, lastProof: 0};
       proofShift = shift;
-      try { shift.lastProof = Number(localStorage.getItem('hourlyProof:' + key)) || 0; } catch {}
+      try { shift.lastProof = Number(safeStorage.getItem('hourlyProof:' + key)) || 0; } catch {}
       const worker = currentWorkerName.toLowerCase();
       const campaign = currentUserId.replace(/^FF/, 'XX');
       get(query(ref(proofDb, 'campaigns/' + campaign + '/proofs'), orderByChild('timestamp'), startAt(start))).then(snapshot => {
@@ -2401,40 +2359,20 @@
   let cachedMistakes = [];
   let inactivityTimer;
   function computeMistakes(dots,now=Date.now()){
-    let nextDeadline = Infinity;
-    const byWorker=new Map();
-    for(const dot of dots){
-      const name=(dot.workerName||'').trim();
-      if(!name || name.toLowerCase()==='admin' || !['green','red'].includes(dot.color) || !Number.isFinite(Number(dot.timestamp)))continue;
-      const key=name.toLowerCase();
-      if(!byWorker.has(key))byWorker.set(key,{name,clicks:[]});
-      byWorker.get(key).clicks.push(dot);
+    let nextDeadline=Infinity;
+    const mistakes=[], groups=new Map();
+    for(const d of dots){const name=String(d.workerName||'').trim();if(!name||name.toLowerCase()==='admin'||d.color!=='green'||!Number.isFinite(Number(d.timestamp)))continue;const key=name.toLowerCase();if(!groups.has(key))groups.set(key,{name,times:[]});groups.get(key).times.push(Number(d.timestamp));}
+    for(const r of Object.values(shiftRegistry)){const name=String(r.firstName||'').trim();if(name&&name.toLowerCase()!=='admin'&&Number(r.startedAt)>0&&!groups.has(name.toLowerCase()))groups.set(name.toLowerCase(),{name,times:[]});}
+    for(const {name,times} of groups.values()){
+      const r=workerShiftRecord(name),start=Number(r.startedAt)||0,end=Number(r.endedAt)||0;
+      times.sort((a,b)=>a-b);let last=start||times[0];if(!last)continue;
+      const until=end||(start?now:(times.at(-1)||last));
+      function gap(to){for(let t=last+60000;t<=to;t+=60000)mistakes.push({workerName:name,type:'inactivity',timestamp:t,message:'1 min passed no delivery recorded'});}
+      for(const t of times){if(t<last||t>until)continue;gap(t);last=t;}
+      gap(until);
+      if(!end&&start)nextDeadline=Math.min(nextDeadline,last+(Math.floor(Math.max(0,now-last)/60000)+1)*60000);
     }
-    // Include a started shift even before its first click.
-    for(const record of Object.values(shiftRegistry)){
-      const name=String(record.firstName||'').trim();
-      if(name && name.toLowerCase()!=='admin' && Number(record.startedAt)>0 && !byWorker.has(name.toLowerCase()))byWorker.set(name.toLowerCase(),{name,clicks:[]});
-    }
-    const mistakes=[];
-    for(const {name,clicks} of byWorker.values()){
-      clicks.sort((a,b)=>Number(a.timestamp)-Number(b.timestamp));
-      const record=workerShiftRecord(name),endedAt=Number(record.endedAt)||0,startedAt=Number(record.startedAt)||0;
-      const add=(type,timestamp,message)=>mistakes.push({workerName:name,type,timestamp,message});
-      const inactiveMs=5*60*1000;
-      let last=startedAt>0 ? startedAt : null;
-      for(const click of clicks){
-        const time=Number(click.timestamp);
-        if(last!==null && time-last>=inactiveMs)add('inactivity',last+inactiveMs,'5 minutes inactive');
-        last=time;
-      }
-      // Legacy shifts without an explicit start do not accrue trailing idle time.
-      if (!endedAt && startedAt > 0 && last !== null && last + inactiveMs > now) {
-        nextDeadline = Math.min(nextDeadline, last + inactiveMs);
-      }
-      const until=endedAt || (startedAt>0 ? now : 0);
-      if(last!==null && until-last>=inactiveMs)add('inactivity',last+inactiveMs,'5 minutes inactive');
-    }
-    return { mistakes: mistakes.sort((a,b)=>b.timestamp-a.timestamp), nextDeadline };
+    return {mistakes:mistakes.sort((a,b)=>b.timestamp-a.timestamp),nextDeadline};
   }
   function renderMistakes(dots){
     clearTimeout(inactivityTimer);
@@ -2635,53 +2573,8 @@
   });
 
 
-  // Durable local-first delivery queue. A stable Firebase key makes retries idempotent.
-  const offlineDots=new Map();
-  let refreshOfflineMap=null, flushingDots=false, firebaseConnected=false;
-  const offlineDb=new Promise((resolve,reject)=>{
-    const request=indexedDB.open('LeuvenFlyersOffline',1);
-    request.onupgradeneeded=()=>request.result.createObjectStore('dots',{keyPath:'id'});
-    request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);
-  });
-  function offlineTx(mode,operation){return offlineDb.then(database=>new Promise((resolve,reject)=>{
-    const tx=database.transaction('dots',mode), req=operation(tx.objectStore('dots'));
-    tx.oncomplete=()=>resolve(req.result);tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);
-  }));}
-  const syncBadge=document.createElement('div');syncBadge.style.cssText='padding:5px 8px;color:#86efac;font-size:11px;text-align:center';
-  document.querySelector('.controls').after(syncBadge);
-  const identityBtn=document.createElement('button');identityBtn.type='button';identityBtn.textContent='Change promoter / Admin';identityBtn.style.cssText='padding:5px;color:#aab7ff;background:transparent;border:0;font-size:11px';syncBadge.after(identityBtn);
-  identityBtn.addEventListener('click',()=>{if(currentWorkerName&&!isAdmin&&!workerShiftEnded()){showToast('End your shift first');return;}openWorkerModal();});
-  function renderSyncBadge(){const rows=[...offlineDots.values()].filter(x=>x.campaign===currentUserId);const pending=rows.filter(x=>!x.synced).length;syncBadge.textContent=`${rows.length} saved locally · ${pending} pending · ${firebaseConnected?'Online':'Offline'}`;syncBadge.style.color=pending?'#fdba74':'#86efac';}
-  const offlineReady=offlineTx('readonly',store=>store.getAll()).then(rows=>{for(const row of rows)offlineDots.set(row.id,row);refreshOfflineMap?.();renderSyncBadge();}).catch(e=>{syncBadge.textContent='Local storage unavailable';throw e;});
-  offlineReady.catch(()=>{});
-  async function flushOfflineDots(){
-    if(flushingDots||!firebaseConnected)return;
-    flushingDots=true;
-    try{
-      await offlineReady;
-      for(const entry of offlineDots.values()){
-        if(entry.synced)continue;if(!firebaseConnected)break;
-        await set(ref(db,`userPosts/${entry.campaign}/${entry.id}`),entry.dot);
-        const saved={...entry,synced:true};await offlineTx('readwrite',store=>store.put(saved));offlineDots.set(saved.id,saved);renderSyncBadge();
-      }
-    }catch(e){console.warn('Dot sync pending',e);}finally{flushingDots=false;renderSyncBadge();}
-  }
-  onValue(ref(db,'.info/connected'),snap=>{firebaseConnected=snap.val()===true;renderSyncBadge();if(firebaseConnected)flushOfflineDots();});
-  window.addEventListener('online',flushOfflineDots);setInterval(flushOfflineDots,10000);
-  async function saveLocalDot(color){
-    if(isAdmin||workerShiftEnded()||!currentUserId||!currentWorkerName)return;
-    const campaign=currentUserId,worker=currentWorkerName;
-    if(!currentLatLng){await goToCurrentLocation({focus:true});if(!currentLatLng)return;}
-    if(campaign!==currentUserId||worker!==currentWorkerName||workerShiftEnded())return;
-    const now=Date.now(),id=push(ref(db,`userPosts/${campaign}`)).key;
-    const dot={lat:roundCoord(currentLatLng[0]),lng:roundCoord(currentLatLng[1]),color,timestamp:now,workerName:worker,inputMode:'green-red-v1'};
-    const entry={id,campaign,dot,synced:false};
-    try{await offlineReady;await offlineTx('readwrite',store=>store.put(entry));offlineDots.set(id,entry);}
-    catch(e){showToast('Dot NOT saved — local storage unavailable. Retry.');return;}
-    if(campaign===currentUserId){if(worker===currentWorkerName){addLocalClick(color);if(color==='green')registerDeliveryForChallenge(now);}refreshOfflineMap?.();}
-    renderSyncBadge();flushOfflineDots();
-  }
-
+  let firebaseConnected=false;
+  onValue(ref(db,'.info/connected'),snap=>{firebaseConnected=snap.val()===true;});
   // ── Posts listener ────────────────────────────────────────────────────────
   function attachMyPostsListener(id) {
     if (typeof myPostsUnsub==='function'){myPostsUnsub();myPostsUnsub=null;}
@@ -2690,10 +2583,8 @@
     ringMistakesReady=false;ringMistakesSeen=null;
     renderMistakes([]);
     const combine=()=>{
-      hideLoader();
-      const mergedNormal=new Map(normalDots.map(d=>[d.dotId,d]));
-      for(const entry of offlineDots.values())if(entry.campaign===id&&!mergedNormal.has(entry.id))mergedNormal.set(entry.id,{...entry.dot,dotId:entry.id});
-      const allDots=[...Array.from(mergedNormal.values()).filter(d=>d.color==='red'||(d.color==='green'&&d.inputMode==='green-red-v1')),...orangeDots.filter(d=>d.color==='orange').map(d=>({...d,color:'green',inputMode:'legacy-delivery'}))].sort((a,b)=>a.timestamp-b.timestamp);
+      if(normalReady && orangeReady){hideLoader();document.getElementById("startupNotice").hidden=true;}
+      const allDots=[...normalDots.filter(d=>d.color==='red'||(d.color==='green'&&d.inputMode==='green-red-v1')),...orangeDots.filter(d=>d.color==='orange').map(d=>({...d,color:'green',inputMode:'legacy-delivery'}))].sort((a,b)=>a.timestamp-b.timestamp);
       globalAllDots=allDots;
       syncLiveHistory();
       if(historyIndex===-1&&globalAllDots.length>0)historyIndex=globalAllDots.length-1;
@@ -2706,8 +2597,6 @@
       populateShiftSelect(allDots);
       if(normalReady && orangeReady){ringMistakesReady=true;renderMistakes(allDots);}
     };
-    refreshOfflineMap=combine;
-    queueMicrotask(()=>{if(currentUserId===id)combine();});
     const nRef=query(ref(db,`userPosts/${id}`),orderByChild('timestamp'));
     const oRef=query(ref(db,`userPostClicks/${id}`),orderByChild('timestamp'));
     let pendingNormal, pendingOrange, refreshTimer;
@@ -2737,16 +2626,16 @@
         combine();
       }, 32);
     }
+    const loadFailed = error => { if(currentUserId!==id)return; console.error(error); hideLoader(); showStartupNotice("Campaign dots could not load. Check your connection and re-enter your FF ID."); };
     const stopNormal = onValue(nRef, snapshot => {
       pendingNormal = snapshot;
       scheduleRefresh();
-    });
+    }, loadFailed);
     const stopOrange = onValue(oRef, snapshot => {
       pendingOrange = snapshot;
       scheduleRefresh();
-    });
+    }, loadFailed);
     myPostsUnsub = () => {
-      refreshOfflineMap=null;
       stopNormal();
       stopOrange();
       clearTimeout(refreshTimer);
@@ -2821,8 +2710,8 @@
     shiftRegistry={};
     changeUserBtn.textContent='Change FF ID';
     isAdmin=false;document.body.classList.remove('admin-mode');
-    currentWorkerName=localStorage.getItem("lf:activeShift:"+id)||null;
-    currentUserId=id; shiftSalaryCents=null; shiftSalaryState='loading'; renderShiftSalary(); resetSegmentAssignments(); localStorage.setItem(LS_KEY,id); userPillText.textContent=id; 
+    currentWorkerName=safeStorage.getItem("lf:activeShift:"+id)||null;
+    currentUserId=id; shiftSalaryCents=null; shiftSalaryState='loading'; renderShiftSalary(); resetSegmentAssignments(); safeStorage.setItem(LS_KEY,id); userPillText.textContent=id; 
     syncPickupHistory();
     loadCampaignHexagons(id).catch(error=>{console.error(error);showToast('Hexagons could not load.');});
     loadLocalClicks(id); attachMyPostsListener(id); attachChatListener(id); loadShiftRegistry(id); attachCampaignSettings(id);
@@ -2830,9 +2719,7 @@
   }
 
 
-  refreshAssignedSegments();
-  const stored=normalizeUserId(localStorage.getItem(LS_KEY));
-  if(validateUserId(stored)){onUserReady(stored);registerUser(stored);}else{hideLoader();setPostEnabled(false);userPillText.textContent='—';}
+  // Restore saved campaign only after all module declarations are initialized.
 
 
   userJoinBtn.addEventListener('click',async()=>{
@@ -2893,7 +2780,7 @@
     if(!currentUserId){showLogin();return;}
     if(isAdmin){openAdminPanel();return;}
     if(currentWorkerName&&!workerShiftEnded()){confirmEndShift();return;}
-    const remembered=localStorage.getItem('lf:firstName');
+    const remembered=safeStorage.getItem('lf:firstName');
     if(remembered){workerNameInput.value=remembered;workerSaveBtn.click();}else openWorkerModal();
   });
 
@@ -2940,8 +2827,8 @@
         return workers;
       });
       if(!result.committed)throw Error('Shift allocation failed');
-      localStorage.setItem('lf:firstName',name);
-      localStorage.setItem('lf:activeShift:'+campaign,assignedName);
+      safeStorage.setItem('lf:firstName',name);
+      safeStorage.setItem('lf:activeShift:'+campaign,assignedName);
       if(currentUserId!==campaign)return;
       shiftRegistry[assignedName.toLowerCase()]={firstName:assignedName,startedAt};
       isAdmin=false;document.body.classList.remove('admin-mode');currentWorkerName=assignedName;
@@ -2978,7 +2865,7 @@
       const endedAt=Date.now();
       await update(ref(db,`users/${currentUserId}/workers/${safe}`),{endedAt});
       shiftRegistry[safe]={...shiftRegistry[safe],endedAt};
-      localStorage.removeItem("lf:activeShift:"+currentUserId);
+      safeStorage.removeItem("lf:activeShift:"+currentUserId);
       setPostEnabled(false);updateWorkerUi();renderMistakes(globalAllDots);closeWorkerModal();
       showToast('Shift ended. Send your report before starting another shift.');
     }catch(error){workerError.textContent='Could not end shift. Please retry.';showToast('Could not end shift. Please retry.');}
@@ -3211,7 +3098,7 @@
       });
       if (uploadShift) {
         uploadShift.lastProof = Math.max(uploadShift.lastProof, submittedAt);
-        try { localStorage.setItem('hourlyProof:' + uploadShift.key, String(uploadShift.lastProof)); } catch {}
+        try { safeStorage.setItem('hourlyProof:' + uploadShift.key, String(uploadShift.lastProof)); } catch {}
         if (proofShift?.key === uploadShift.key) proofShift.lastProof = Math.max(proofShift.lastProof, submittedAt);
       }
       showToast('✅ Proof submitted!');
@@ -3267,7 +3154,7 @@
         const v=child.val()||{};
         shiftRegistry[child.key]=v;
       });
-      if(currentWorkerName&&workerShiftEnded())localStorage.removeItem("lf:activeShift:"+userId);
+      if(currentWorkerName&&workerShiftEnded())safeStorage.removeItem("lf:activeShift:"+userId);
       updateWorkerUi();
       if(globalAllDots.length){populateShiftSelect(globalAllDots);syncChallengeFromDots(globalAllDots);updateSessionDisplay(globalAllDots);}
       updateCampaignProgress(lastCampaignRawDots,lastCampaignPosts);
@@ -3453,7 +3340,7 @@
   function setCampaignStatsOpen(open){
     shiftPickerBackdrop.hidden=!open;
     campaignStatsToggle.setAttribute('aria-expanded',String(open));
-    campaignStatsToggle.textContent=open ? 'Hide Stats' : 'Camp Stats';
+    
     syncPickupHistory();
     if(open){renderCampaignMistakeRows();renderShiftPickerList();renderSalaries();}
   }
@@ -3472,6 +3359,8 @@
   }
   function selectShiftTab(salaries){selectCampaignTab(salaries ? 'salariesTab' : 'shiftsTab');}
   campaignStatsToggle.addEventListener('click',()=>setCampaignStatsOpen(shiftPickerBackdrop.hidden));
+  document.getElementById('closeCampStats').addEventListener('click',()=>setCampaignStatsOpen(false));
+  document.getElementById('identityBtn').addEventListener('click',()=>{if(currentWorkerName&&!isAdmin&&!workerShiftEnded()){showToast('End your shift first');return;}setCampaignStatsOpen(false);openWorkerModal();});
   campaignTabs.forEach(([id],index)=>{
     const tab=document.getElementById(id);
     tab.addEventListener('click',()=>selectCampaignTab(id));
@@ -3672,8 +3561,18 @@
 
 
   // ── Post actions ──────────────────────────────────────────────────────────
-  async function postDot(color){if(color==='red')await saveLocalDot(color);}
-  async function recordPostClick(){await saveLocalDot('green');}
+  async function postDot(color){
+    if(isAdmin||workerShiftEnded()||!currentUserId||!currentWorkerName)return;
+    if(!firebaseConnected){showToast('Offline — dot not recorded');return;}
+    const campaign=currentUserId,worker=currentWorkerName;
+    if(!currentLatLng){await goToCurrentLocation({focus:true});if(!currentLatLng)return;}
+    if(campaign!==currentUserId||worker!==currentWorkerName||workerShiftEnded()||!firebaseConnected)return;
+    const now=Date.now(),key=push(ref(db,`userPosts/${campaign}`)).key;
+    const dot={lat:roundCoord(currentLatLng[0]),lng:roundCoord(currentLatLng[1]),color,timestamp:now,workerName:worker,inputMode:'green-red-v1'};
+    try{await update(ref(db),{[`userPosts/${campaign}/${key}`]:dot,[`users/${campaign}/lastPostAt`]:now});}
+    catch(e){showToast('Dot not saved — retry');}
+  }
+  async function recordPostClick(){await postDot('green');}
 
   btnLocate.addEventListener('click',()=>{
     followPausedUntil=0;
@@ -3739,6 +3638,15 @@
     reportEl('reportStatus').textContent='Confirm sending in your email app.';
   });
 
+
+  function showStartupNotice(message){const el=document.getElementById('startupNotice');el.textContent=message;el.hidden=false;}
+  try {
+    refreshAssignedSegments();
+    const stored=normalizeUserId(safeStorage.getItem(LS_KEY));
+    if(validateUserId(stored)){onUserReady(stored);registerUser(stored);}
+    else{hideLoader();setPostEnabled(false);userPillText.textContent='—';}
+  } catch(error){console.error('Campaign restore failed',error);hideLoader();setPostEnabled(false);showStartupNotice('Saved campaign could not load. Use Campaign to re-enter your FF ID.');}
+  window.__lfStartupComplete=true;
 
 </script>
 </body>
