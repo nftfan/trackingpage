@@ -746,10 +746,11 @@
 .compact-delivery-header #flyersRemaining{white-space:nowrap;flex-shrink:0;}
 
 /* Compact inline pace readout and shorter mailbox controls. */
-.worker-main .two-tap-controls>button{min-height:80px!important;height:80px!important;aspect-ratio:auto!important;font-size:11px!important;}
-.worker-main .two-tap-controls .btn-content{flex-direction:row;justify-content:center;gap:6px;}
+.worker-main .two-tap-controls>button{min-height:90px!important;height:90px!important;aspect-ratio:auto!important;font-size:11px!important;}
+.worker-main .two-tap-controls .btn-content{flex-direction:column;justify-content:center;gap:4px;}
+.worker-main .two-tap-controls .action-label{display:flex;align-items:center;justify-content:center;gap:5px;}
 .worker-main .two-tap-controls .action-symbol{font-size:19px;}
-.worker-main .two-tap-controls .btn-count{font-size:17px;padding:2px 5px;}
+.worker-main .two-tap-controls .btn-count{font-size:11px;padding:2px 5px;}
 .worker-main .flyer-progress{padding:5px 7px;margin-top:0;}
 .worker-main #flyerMeter{height:10px;margin:5px 0 3px;}
 .worker-main .pace-status{font-size:9px;margin-top:2px;}
@@ -787,10 +788,10 @@
 <div aria-label="Mailbox actions" class="controls two-tap-controls" role="group">
 <div class="smash-cycle" id="smashCycle" role="img" aria-label="Smash cycle: 0 of 5"><span></span><span></span><span></span><span></span><span></span></div>
 <button aria-label="Record delivered flyer" class="btn-post" disabled="" id="btnPost" type="button">
-<div class="btn-content"><span aria-hidden="true" class="action-symbol">✓</span>Delivered<div class="btn-count" id="countPost">0</div></div>
+<div class="btn-content"><span class="action-label"><span aria-hidden="true" class="action-symbol">✓</span>Delivered</span><div class="btn-count" id="countPost">0</div></div>
 </button>
 <button aria-label="Smash — record no-advertising sticker" class="btn-nee" disabled="" id="btnNee" type="button">
-<div class="btn-content"><span aria-hidden="true" class="action-symbol">⊘</span>Smash<div class="btn-count" id="countLeft">0</div></div>
+<div class="btn-content"><span class="action-label"><span aria-hidden="true" class="action-symbol">⊘</span>Smash</span><div class="btn-count" id="countLeft">0</div></div>
 </button>
 <span hidden="" id="countRight">0</span>
 </div>
@@ -1342,6 +1343,7 @@
   const TARGET_POSTS_PER_MINUTE = CHALLENGE_TARGET_POSTS / CHALLENGE_DURATION_MINUTES;
   const CHALLENGE_MILESTONES = [100,250,500,750,900,1000];
   let challengeStartAt = null;
+  let challengeLastClickAt = null;
   let challengeDeliveryTimestamps = [];
   let challengeTicker = null;
   let lastChallengePersistSig = '';
@@ -2042,7 +2044,7 @@
     if (!challengeStartAt || !stats) return;
     const cRef = challengeFirebaseRef();
     if (!cRef) return;
-    const sig = `${currentUserId}|${challengeWorkerSafe()}|${challengeStartAt}|${stats.posts}`;
+    const sig = `${currentUserId}|${challengeWorkerSafe()}|${challengeStartAt}|${stats.posts}|${challengeLastClickAt}`;
     if (sig === lastChallengePersistSig) return;
     lastChallengePersistSig = sig;
     update(cRef, {
@@ -2078,6 +2080,7 @@
   function resetChallengeUi() {
     challengeTimeChip.classList.remove('urgent');
     challengeStartAt = null;
+    challengeLastClickAt = null;
     challengeDeliveryTimestamps = [];
     beatClock = null;
     beatClockCooldownUntil = 0;
@@ -2097,20 +2100,20 @@
   }
 
 
-  function computeChallengeStats(now = Date.now()) {
+  function computeChallengeStats(now = challengeLastClickAt ?? challengeStartAt ?? 0) {
     if (!challengeStartAt) {
       return { posts:0,remainingPosts:CHALLENGE_TARGET_POSTS,remainingMs:CHALLENGE_MS,elapsedMs:0,elapsedMin:0,rate:0,expectedPosts:0,paceDelta:0,projectedFinishAt:null,projectedDurationMs:null };
     }
 
 
     const endAt = challengeStartAt + CHALLENGE_MS;
-    const inWindow = challengeDeliveryTimestamps.filter(ts => ts >= challengeStartAt && ts < endAt);
+    const inWindow = challengeDeliveryTimestamps.filter(ts => ts >= challengeStartAt && ts <= now);
     const posts = inWindow.length;
     const remainingPosts = Math.max(0, CHALLENGE_TARGET_POSTS - posts);
     const remainingMs = Math.max(0, endAt - now);
 
 
-    const elapsedMs = Math.max(0, Math.min(CHALLENGE_MS, now - challengeStartAt));
+    const elapsedMs = Math.max(0, now - challengeStartAt);
     const elapsedMin = elapsedMs / 60000;
     const expectedPosts = Math.min(CHALLENGE_TARGET_POSTS, elapsedMs / CHALLENGE_MS * CHALLENGE_TARGET_POSTS);
     const paceDelta = Math.round(posts - expectedPosts);
@@ -2257,7 +2260,7 @@
 
   function updateChallengeUi() {
     if (isAdmin) {
-      challengeStartAt=null;challengeDeliveryTimestamps=[];beatClock=null;lastChallengePersistSig='';
+      challengeStartAt=null;challengeLastClickAt=null;challengeDeliveryTimestamps=[];beatClock=null;lastChallengePersistSig='';
       challengeTimeChip.classList.remove('urgent');challengeTimeChip.classList.remove('done');
       renderLivePace(null, true);
       challengeTimeChip.classList.add('inactive');
@@ -2268,7 +2271,7 @@
       resetChallengeUi();
       return;
     }
-    const now = Date.now();
+    const now = challengeLastClickAt ?? challengeStartAt;
     const stats = computeChallengeStats(now);
     renderLivePace(stats);
     persistChallengeRecord(stats);
@@ -2282,7 +2285,7 @@
 
   function startChallengeTicker() {
     if (challengeTicker) clearInterval(challengeTicker);
-    challengeTicker = setInterval(updateChallengeUi, 1000);
+    challengeTicker = null; // Clock advances only on recorded mailbox clicks.
   }
 
 
@@ -2299,21 +2302,19 @@
       .sort((a,b) => a-b);
 
 
-    const safe = challengeWorkerSafe();
-    const firebaseStartRaw = Number(shiftRegistry[safe]?.challenge?.startAt);
-    const firebaseStart = Number.isFinite(firebaseStartRaw) && firebaseStartRaw > 0 ? firebaseStartRaw : null;
-    const storedStart = loadStoredChallengeStart();
-    const firstDelivery = deliveries.length ? deliveries[0] : null;
-    challengeStartAt = firebaseStart || storedStart || firstDelivery || null;
-    if (challengeStartAt) {
-      const key = challengeWorkerKey();
-      if (key) safeStorage.setItem(key, String(challengeStartAt));
+    challengeStartAt = deliveries[0] ?? null;
+    challengeLastClickAt = challengeStartAt;
+    if (challengeStartAt !== null) {
+      for (const d of allDots || []) {
+        if ((d.workerName || '').toLowerCase() === exact &&
+            (d.color === 'green' || d.color === 'red') && Number.isFinite(d.timestamp) &&
+            d.timestamp >= challengeStartAt) {
+          challengeLastClickAt = Math.max(challengeLastClickAt, d.timestamp);
+        }
+      }
     }
+    challengeDeliveryTimestamps = deliveries;
     syncProofReminder();
-    displayDeliveryTime(deliveries[deliveries.length - 1]);
-    challengeDeliveryTimestamps = challengeStartAt
-      ? deliveries.filter(ts => ts >= challengeStartAt && ts < challengeStartAt + CHALLENGE_MS)
-      : [];
     updateChallengeUi();
   }
 
