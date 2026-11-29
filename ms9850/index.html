@@ -858,9 +858,9 @@
   <div class="worker-modal compact-sheet-card">
     <div class="popup-title-row"><div class="modal-kicker">START SESSION</div><button id="closeWorker" class="popup-close" type="button" aria-label="Close start session popup">&times;</button></div>
     <h2 id="workerModalTitle">Worker</h2>
-    <p class="modal-helper">Enter first name + shift number, e.g. Tom1.</p>
+    <p class="modal-helper">Enter your first name. Shift numbers are assigned automatically.</p>
     <div class="input-row">
-      <input id="workerNameInput" class="input" type="text" placeholder="e.g. Tom1" maxlength="24" autocomplete="off">
+      <input id="workerNameInput" class="input" type="text" placeholder="e.g. Tom" maxlength="24" autocomplete="off">
       <button id="workerSaveBtn" class="btn-modal">Start</button>
     </div>
     <div id="adminPinWrap" class="admin-pin-wrap">
@@ -1065,7 +1065,7 @@
 </script>
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-app.js";
-  import { getDatabase, ref, push, query, orderByChild, startAt, limitToLast, serverTimestamp, onValue, set, update, get, off, remove } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-database.js";
+  import { getDatabase, ref, push, query, orderByChild, startAt, limitToLast, serverTimestamp, onValue, set, update, get, off, remove, runTransaction } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-database.js";
 
 
   const firebaseConfig = {
@@ -2635,6 +2635,53 @@
   });
 
 
+  // Durable local-first delivery queue. A stable Firebase key makes retries idempotent.
+  const offlineDots=new Map();
+  let refreshOfflineMap=null, flushingDots=false, firebaseConnected=false;
+  const offlineDb=new Promise((resolve,reject)=>{
+    const request=indexedDB.open('LeuvenFlyersOffline',1);
+    request.onupgradeneeded=()=>request.result.createObjectStore('dots',{keyPath:'id'});
+    request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);
+  });
+  function offlineTx(mode,operation){return offlineDb.then(database=>new Promise((resolve,reject)=>{
+    const tx=database.transaction('dots',mode), req=operation(tx.objectStore('dots'));
+    tx.oncomplete=()=>resolve(req.result);tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);
+  }));}
+  const syncBadge=document.createElement('div');syncBadge.style.cssText='padding:5px 8px;color:#86efac;font-size:11px;text-align:center';
+  document.querySelector('.controls').after(syncBadge);
+  const identityBtn=document.createElement('button');identityBtn.type='button';identityBtn.textContent='Change promoter / Admin';identityBtn.style.cssText='padding:5px;color:#aab7ff;background:transparent;border:0;font-size:11px';syncBadge.after(identityBtn);
+  identityBtn.addEventListener('click',()=>{if(currentWorkerName&&!isAdmin&&!workerShiftEnded()){showToast('End your shift first');return;}openWorkerModal();});
+  function renderSyncBadge(){const rows=[...offlineDots.values()].filter(x=>x.campaign===currentUserId);const pending=rows.filter(x=>!x.synced).length;syncBadge.textContent=`${rows.length} saved locally · ${pending} pending · ${firebaseConnected?'Online':'Offline'}`;syncBadge.style.color=pending?'#fdba74':'#86efac';}
+  const offlineReady=offlineTx('readonly',store=>store.getAll()).then(rows=>{for(const row of rows)offlineDots.set(row.id,row);refreshOfflineMap?.();renderSyncBadge();}).catch(e=>{syncBadge.textContent='Local storage unavailable';throw e;});
+  offlineReady.catch(()=>{});
+  async function flushOfflineDots(){
+    if(flushingDots||!firebaseConnected)return;
+    flushingDots=true;
+    try{
+      await offlineReady;
+      for(const entry of offlineDots.values()){
+        if(entry.synced)continue;if(!firebaseConnected)break;
+        await set(ref(db,`userPosts/${entry.campaign}/${entry.id}`),entry.dot);
+        const saved={...entry,synced:true};await offlineTx('readwrite',store=>store.put(saved));offlineDots.set(saved.id,saved);renderSyncBadge();
+      }
+    }catch(e){console.warn('Dot sync pending',e);}finally{flushingDots=false;renderSyncBadge();}
+  }
+  onValue(ref(db,'.info/connected'),snap=>{firebaseConnected=snap.val()===true;renderSyncBadge();if(firebaseConnected)flushOfflineDots();});
+  window.addEventListener('online',flushOfflineDots);setInterval(flushOfflineDots,10000);
+  async function saveLocalDot(color){
+    if(isAdmin||workerShiftEnded()||!currentUserId||!currentWorkerName)return;
+    const campaign=currentUserId,worker=currentWorkerName;
+    if(!currentLatLng){await goToCurrentLocation({focus:true});if(!currentLatLng)return;}
+    if(campaign!==currentUserId||worker!==currentWorkerName||workerShiftEnded())return;
+    const now=Date.now(),id=push(ref(db,`userPosts/${campaign}`)).key;
+    const dot={lat:roundCoord(currentLatLng[0]),lng:roundCoord(currentLatLng[1]),color,timestamp:now,workerName:worker,inputMode:'green-red-v1'};
+    const entry={id,campaign,dot,synced:false};
+    try{await offlineReady;await offlineTx('readwrite',store=>store.put(entry));offlineDots.set(id,entry);}
+    catch(e){showToast('Dot NOT saved — local storage unavailable. Retry.');return;}
+    if(campaign===currentUserId){if(worker===currentWorkerName){addLocalClick(color);if(color==='green')registerDeliveryForChallenge(now);}refreshOfflineMap?.();}
+    renderSyncBadge();flushOfflineDots();
+  }
+
   // ── Posts listener ────────────────────────────────────────────────────────
   function attachMyPostsListener(id) {
     if (typeof myPostsUnsub==='function'){myPostsUnsub();myPostsUnsub=null;}
@@ -2644,7 +2691,9 @@
     renderMistakes([]);
     const combine=()=>{
       hideLoader();
-      const allDots=[...normalDots.filter(d=>d.color==='red'||(d.color==='green'&&d.inputMode==='green-red-v1')),...orangeDots.filter(d=>d.color==='orange').map(d=>({...d,color:'green',inputMode:'legacy-delivery'}))].sort((a,b)=>a.timestamp-b.timestamp);
+      const mergedNormal=new Map(normalDots.map(d=>[d.dotId,d]));
+      for(const entry of offlineDots.values())if(entry.campaign===id&&!mergedNormal.has(entry.id))mergedNormal.set(entry.id,{...entry.dot,dotId:entry.id});
+      const allDots=[...Array.from(mergedNormal.values()).filter(d=>d.color==='red'||(d.color==='green'&&d.inputMode==='green-red-v1')),...orangeDots.filter(d=>d.color==='orange').map(d=>({...d,color:'green',inputMode:'legacy-delivery'}))].sort((a,b)=>a.timestamp-b.timestamp);
       globalAllDots=allDots;
       syncLiveHistory();
       if(historyIndex===-1&&globalAllDots.length>0)historyIndex=globalAllDots.length-1;
@@ -2657,6 +2706,8 @@
       populateShiftSelect(allDots);
       if(normalReady && orangeReady){ringMistakesReady=true;renderMistakes(allDots);}
     };
+    refreshOfflineMap=combine;
+    queueMicrotask(()=>{if(currentUserId===id)combine();});
     const nRef=query(ref(db,`userPosts/${id}`),orderByChild('timestamp'));
     const oRef=query(ref(db,`userPostClicks/${id}`),orderByChild('timestamp'));
     let pendingNormal, pendingOrange, refreshTimer;
@@ -2664,7 +2715,7 @@
       const dots = [];
       snapshot.forEach(child => {
         const dot = child.val();
-        if (dot && typeof dot.lat === 'number') dots.push(dot);
+        if (dot && typeof dot.lat === 'number') dots.push({...dot,dotId:child.key});
       });
       return dots;
     }
@@ -2695,6 +2746,7 @@
       scheduleRefresh();
     });
     myPostsUnsub = () => {
+      refreshOfflineMap=null;
       stopNormal();
       stopOrange();
       clearTimeout(refreshTimer);
@@ -2769,6 +2821,7 @@
     shiftRegistry={};
     changeUserBtn.textContent='Change FF ID';
     isAdmin=false;document.body.classList.remove('admin-mode');
+    currentWorkerName=localStorage.getItem("lf:activeShift:"+id)||null;
     currentUserId=id; shiftSalaryCents=null; shiftSalaryState='loading'; renderShiftSalary(); resetSegmentAssignments(); localStorage.setItem(LS_KEY,id); userPillText.textContent=id; 
     syncPickupHistory();
     loadCampaignHexagons(id).catch(error=>{console.error(error);showToast('Hexagons could not load.');});
@@ -2779,7 +2832,7 @@
 
   refreshAssignedSegments();
   const stored=normalizeUserId(localStorage.getItem(LS_KEY));
-  if(validateUserId(stored)){registerUser(stored).then(()=>onUserReady(stored));}else{hideLoader();setPostEnabled(false);userPillText.textContent='—';}
+  if(validateUserId(stored)){onUserReady(stored);registerUser(stored);}else{hideLoader();setPostEnabled(false);userPillText.textContent='—';}
 
 
   userJoinBtn.addEventListener('click',async()=>{
@@ -2840,10 +2893,12 @@
     if(!currentUserId){showLogin();return;}
     if(isAdmin){openAdminPanel();return;}
     if(currentWorkerName&&!workerShiftEnded()){confirmEndShift();return;}
-    openWorkerModal();
+    const remembered=localStorage.getItem('lf:firstName');
+    if(remembered){workerNameInput.value=remembered;workerSaveBtn.click();}else openWorkerModal();
   });
 
 
+  let startingShift=false;
   workerSaveBtn.addEventListener('click',async()=>{
     workerError.textContent='';
     const name=(workerNameInput.value||'').trim().replace(/\s+/g,' ');
@@ -2865,27 +2920,36 @@
       }catch(e){workerError.textContent='Failed to start admin mode';}
       return;
     }
-    if(!/^[A-Za-z0-9]{2,20}$/.test(name)){workerError.textContent='Use 2–20 letters/numbers';return;}
-    if(Number(workerShiftRecord(name).endedAt)){workerError.textContent='This shift has ended. Use a new shift number, e.g. Tom2.';return;}
+    if(!/^[A-Za-z]{2,20}$/.test(name)){workerError.textContent='Use your first name only (2–20 letters)';return;}
+    if(!confirm('Are you sure you want to start a new shift, '+name+'?'))return;
+    if(startingShift)return;
+    startingShift=true; workerSaveBtn.disabled=true;btnStartWorker.disabled=true;
+    const campaign=currentUserId, base=name.toLowerCase();
     try{
-      const safe=name.toLowerCase().replace(/[^a-z0-9]/g,'');
-      const record=workerShiftRecord(name);
-      const startedAt=Number(record.startedAt)||Date.now();
-      await update(ref(db,`users/${currentUserId}/workers/${safe}`),{firstName:name,startedAt});
-      shiftRegistry[safe]={...record,firstName:name,startedAt};
-      isAdmin=false;
-      document.body.classList.remove('admin-mode');
-      currentWorkerName=name;
-      lastChallengePersistSig='';
-      await saveWorkerName(name);
-      updateWorkerUi();
-      setPostEnabled(!!currentLatLng);
-      closeWorkerModal();
-      showToast(`Worker ${name} started`);
-      resetChallengeUi();
-      if(myPostsUnsub)myPostsUnsub();
-      attachMyPostsListener(currentUserId);
-    }catch(e){workerError.textContent='Failed to save worker';}
+      const startedAt=Date.now();
+      let assignedName;
+      const result=await runTransaction(ref(db,`users/${campaign}/workers`), workers=>{
+        workers=workers||{};
+        let max=0;
+        for(const key of Object.keys(workers)){
+          const match=key.match(new RegExp('^'+base+'(\\d+)$','i'));
+          if(match)max=Math.max(max,Number(match[1]));
+        }
+        assignedName=name+(max+1);
+        workers[assignedName.toLowerCase()]={firstName:assignedName,promoterFirstName:name,shiftNumber:max+1,startedAt,lastActiveAt:startedAt};
+        return workers;
+      });
+      if(!result.committed)throw Error('Shift allocation failed');
+      localStorage.setItem('lf:firstName',name);
+      localStorage.setItem('lf:activeShift:'+campaign,assignedName);
+      if(currentUserId!==campaign)return;
+      shiftRegistry[assignedName.toLowerCase()]={firstName:assignedName,startedAt};
+      isAdmin=false;document.body.classList.remove('admin-mode');currentWorkerName=assignedName;
+      lastChallengePersistSig='';resetChallengeUi();updateWorkerUi();setPostEnabled(!!currentLatLng);closeWorkerModal();
+      showToast('Shift '+assignedName+' started');
+      if(myPostsUnsub)myPostsUnsub();attachMyPostsListener(campaign);
+    }catch(e){workerError.textContent='Could not start shift. Check connection and retry.';showToast(workerError.textContent);}
+    finally{startingShift=false;workerSaveBtn.disabled=false;btnStartWorker.disabled=false;}
   });
 
 
@@ -2914,6 +2978,7 @@
       const endedAt=Date.now();
       await update(ref(db,`users/${currentUserId}/workers/${safe}`),{endedAt});
       shiftRegistry[safe]={...shiftRegistry[safe],endedAt};
+      localStorage.removeItem("lf:activeShift:"+currentUserId);
       setPostEnabled(false);updateWorkerUi();renderMistakes(globalAllDots);closeWorkerModal();
       showToast('Shift ended. Send your report before starting another shift.');
     }catch(error){workerError.textContent='Could not end shift. Please retry.';showToast('Could not end shift. Please retry.');}
@@ -3202,6 +3267,7 @@
         const v=child.val()||{};
         shiftRegistry[child.key]=v;
       });
+      if(currentWorkerName&&workerShiftEnded())localStorage.removeItem("lf:activeShift:"+userId);
       updateWorkerUi();
       if(globalAllDots.length){populateShiftSelect(globalAllDots);syncChallengeFromDots(globalAllDots);updateSessionDisplay(globalAllDots);}
       updateCampaignProgress(lastCampaignRawDots,lastCampaignPosts);
@@ -3606,41 +3672,8 @@
 
 
   // ── Post actions ──────────────────────────────────────────────────────────
-  async function postDot(color){
-    if(color!=='red')return;
-    if(isAdmin||workerShiftEnded()){showToast('Posting buttons are disabled');return;}
-    if(!currentUserId||!currentWorkerName)return openWorkerModal();
-    if(!currentLatLng){await goToCurrentLocation({focus:true});if(!currentLatLng)return;}
-    if(color==='green')countRight.textContent=parseInt(countRight.textContent||0)+1;
-    if(color==='red')countLeft.textContent=parseInt(countLeft.textContent||0)+1;
-    addLocalClick(color);
-    // Storage: 5-decimal GPS (\~1 m) instead of full-precision floats
-    const lat=roundCoord(currentLatLng[0]),lng=roundCoord(currentLatLng[1]),now=Date.now();
-    try{
-      const newKey=push(ref(db,`userPosts/${currentUserId}`)).key;
-      const upd={[`userPosts/${currentUserId}/${newKey}`]:{lat,lng,color,timestamp:now,workerName:currentWorkerName},[`users/${currentUserId}/lastPostAt`]:now};
-      update(ref(db),upd).catch(e=>{});
-    }catch(e){}
-  }
-
-
-  async function recordPostClick(){
-    if(isAdmin||workerShiftEnded()){showToast('Posting buttons are disabled');return;}
-    if(!currentUserId||!currentWorkerName)return openWorkerModal();
-    if(!currentLatLng){await goToCurrentLocation({focus:true});if(!currentLatLng)return;}
-    const now=Date.now();
-    setDeliveredCount(Number(countPost.textContent) + 1);
-    addLocalClick('green');
-    registerDeliveryForChallenge(now);
-    // Storage: 5-decimal GPS (\~1 m) instead of full-precision floats
-    const lat=roundCoord(currentLatLng[0]),lng=roundCoord(currentLatLng[1]);
-    try{
-      const newKey=push(ref(db,`userPosts/${currentUserId}`)).key;
-      const upd={[`userPosts/${currentUserId}/${newKey}`]:{lat,lng,color:'green',timestamp:now,workerName:currentWorkerName,inputMode:'green-red-v1'},[`users/${currentUserId}/lastPostClickAt`]:now,[`users/${currentUserId}/lastPostAt`]:now};
-      update(ref(db),upd).catch(()=>{});
-    }catch(e){}
-  }
-
+  async function postDot(color){if(color==='red')await saveLocalDot(color);}
+  async function recordPostClick(){await saveLocalDot('green');}
 
   btnLocate.addEventListener('click',()=>{
     followPausedUntil=0;
