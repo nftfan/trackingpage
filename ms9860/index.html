@@ -371,7 +371,6 @@
   
     #workerHistory.history-active{color:#c4b5fd;background:#291c43}
     .worker-history-marker{pointer-events:none;display:flex;flex-direction:column;align-items:center;gap:3px;z-index:30}
-    .worker-history-count{background:#1d1d1b;color:white;font:700 12px system-ui;padding:5px 9px;border-radius:7px;white-space:nowrap}
     .worker-history-age{background:white;color:#474641;font:600 10px system-ui;padding:3px 6px;border-radius:5px;white-space:nowrap}
     .worker-history-dot{width:17px;height:17px;border:2px solid white;border-radius:50%;box-shadow:none}
     .icon-bar{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));align-items:stretch;gap:6px;padding:7px 6px;background:#151514;}
@@ -844,6 +843,11 @@
 .saved-dot-count.smash{background:#286257;}
 @keyframes saved-dot-rise{0%{opacity:.6;transform:translateY(2px)}18%,65%{opacity:1;transform:translateY(-2px)}100%{opacity:0;transform:translateY(-9px)}}
 @media(prefers-reduced-motion:reduce){.saved-dot-count{animation:none;}}
+.worker-map-flag{pointer-events:none;height:24px;border-left:2px solid #79529a;white-space:nowrap;}
+.worker-map-flag.maplibregl-marker-anchor-bottom-right{border-left:0;border-right:2px solid #79529a;}
+.worker-map-flag[hidden]{display:none!important;}
+.worker-map-flag span{display:block;padding:2px 5px;background:#714594;color:white;border-radius:2px;font:700 10px/12px system-ui,sans-serif;}
+.worker-map-flag small{font-size:8px;font-weight:500;}
 </style>
 </head>
 <body>
@@ -1385,7 +1389,44 @@
   function cancelPendingLocate(){ cameraRevision++; }
   map.on('movestart', event => { if (event.originalEvent) cancelPendingLocate(); });
   const dotMarkers  = [];
-  const shiftViewMarkers = [];
+  const endFlagTimers = [];
+  let flagShiftFilter = null;
+  function clearWorkerFlags(){
+    endFlagTimers.forEach(clearTimeout);
+    endFlagTimers.length = 0;
+    dotMarkers.forEach(marker => marker.remove());
+    dotMarkers.length = 0;
+  }
+  function filterWorkerFlags(name){
+    flagShiftFilter = name;
+    for (const marker of dotMarkers){
+      const el = marker.getElement();
+      el.hidden = name !== null && el.dataset.shift !== name;
+    }
+  }
+  function addWorkerFlag(dot, name, end){
+    const flag = document.createElement('div');
+    flag.className = 'worker-map-flag';
+    flag.dataset.shift = name;
+    flag.hidden = flagShiftFilter !== null && flagShiftFilter !== name;
+    const label = document.createElement('span');
+    label.textContent = name + ' ';
+    const kind = document.createElement('small');
+    kind.textContent = end ? 'End' : 'Start';
+    label.append(kind);
+    flag.append(label);
+    const marker = new maplibregl.Marker({element:flag,anchor:end?'bottom-right':'bottom-left'})
+      .setLngLat([dot.lng,dot.lat]).addTo(map);
+    dotMarkers.push(marker);
+  }
+  function showWorkerFlags(name, first, last){
+    addWorkerFlag(first,name,false);
+    const lastTap = Number(last.timestamp);
+    if (!Number.isFinite(lastTap) || lastTap <= 0) return;
+    const delay = lastTap + 3600000 - Date.now();
+    if (delay <= 0) addWorkerFlag(last,name,true);
+    else endFlagTimers.push(setTimeout(() => addWorkerFlag(last,name,true), delay));
+  }
   let shiftViewActive = false;
   const segMarkers  = [];   // segment end-point square markers + labels
   const distMarkers = [];
@@ -1822,7 +1863,7 @@
 
 
   function rebuildMapLayer(allDots) {
-    dotMarkers.forEach(m => m.remove()); dotMarkers.length = 0;
+    clearWorkerFlags();
 
 
     const dotFeatures = [], trailFeatures = [];
@@ -1849,19 +1890,13 @@
       });
 
 
-      const last = arr[arr.length - 1];
-      const label = document.createElement('div');
-      label.className = 'ml-name-label';
-      label.textContent = name;
-      const marker = new maplibregl.Marker({element: label, anchor: 'bottom', offset: [0, -5]})
-        .setLngLat([last.lng, last.lat]).addTo(map);
-      dotMarkers.push(marker);
+      showWorkerFlags(name, arr[0], arr[arr.length - 1]);
     });
 
 
     if (map.getSource('dots'))   map.getSource('dots').setData(fc(dotFeatures));
     if (map.getSource('trails')) map.getSource('trails').setData(fc(trailFeatures));
-    if (shiftViewActive) dotMarkers.forEach(marker=>{const el=marker.getElement();if(el)el.style.display='none';});
+
   }
 
 
@@ -2565,11 +2600,10 @@
     if(!dot)return;
     if(!replayMarker){
       const el=document.createElement('div');el.className='worker-history-marker';
-      el.innerHTML='<div class="worker-history-count"></div><div class="worker-history-age"></div><div class="worker-history-dot"></div>';
+      el.innerHTML='<div class="worker-history-age"></div><div class="worker-history-dot"></div>';
       replayMarker=new maplibregl.Marker({element:el,anchor:'bottom'});
     }
     const el=replayMarker.getElement();
-    el.querySelector('.worker-history-count').textContent=`${dot.deliveredSeq.toLocaleString()} / ${total.toLocaleString()}`;
     const age=el.querySelector('.worker-history-age');
     const ts=Number(dot.timestamp)||0,hours=Math.floor(Math.max(0,Date.now()-ts)/3600000);
     age.textContent=!ts?'Time unavailable':hours<1?'<1h ago':`${Math.floor(hours/24)}d ${hours%24}h ago`;
@@ -2739,7 +2773,7 @@
     clearShiftView();
     if(map.getSource('dots'))map.getSource('dots').setData(fc());
     if(map.getSource('trails'))map.getSource('trails').setData(fc());
-    dotMarkers.forEach(m=>m.remove()); dotMarkers.length=0;
+    clearWorkerFlags();
     globalAllDots=[]; historyIndex=-1; renderMistakes([]);
     localClicks=[]; globalAbsDCount=0; globalAbsPCount=0; renderLocalClicks();
     resetChallengeUi();
@@ -3354,11 +3388,11 @@
   }
   function clearShiftView(){
     shiftViewActive=false;
-    shiftViewMarkers.forEach(marker=>marker.remove());shiftViewMarkers.length=0;
+    filterWorkerFlags(null);
     const status=document.getElementById('shiftViewStatus');if(status)status.classList.remove('show');
     if(map.getLayer('dots-circle'))map.setLayoutProperty('dots-circle','visibility','visible');
     if(map.getLayer('trails-line'))map.setLayoutProperty('trails-line','visibility','visible');
-    dotMarkers.forEach(marker=>{const el=marker.getElement();if(el)el.style.display='';});
+
     if(map.getSource('shift-view-dots'))map.getSource('shift-view-dots').setData(fc());
   }
   function showShiftOnMap(shift){
@@ -3375,15 +3409,7 @@
     map.getSource('shift-view-dots').setData(fc(features));
     if(map.getLayer('dots-circle'))map.setLayoutProperty('dots-circle','visibility','none');
     if(map.getLayer('trails-line'))map.setLayoutProperty('trails-line','visibility','none');
-    dotMarkers.forEach(marker=>{const el=marker.getElement();if(el)el.style.display='none';});
-    const addEndpoint=(dot,label,type)=>{
-      const el=document.createElement('div');el.className=`shift-endpoint ${type}`;
-      el.innerHTML=`<span class="shift-endpoint-dot"></span><span class="shift-endpoint-label">${label}</span>`;
-      const marker=new maplibregl.Marker({element:el,anchor:'bottom'}).setLngLat([Number(dot.lng),Number(dot.lat)]).addTo(map);
-      shiftViewMarkers.push(marker);
-    };
-    addEndpoint(ordered[0],'START','start');
-    addEndpoint(ordered[ordered.length-1],'END','end');
+    filterWorkerFlags(shift.workerName);
     const name=shiftDisplayName(shift);
     const status=document.getElementById('shiftViewStatus');
     document.getElementById('shiftViewStatusText').textContent=`${name} · ${ordered.length} dots · ${new Date(shift.firstTs).toLocaleDateString('en-GB',{day:'2-digit',month:'short'})}`;
