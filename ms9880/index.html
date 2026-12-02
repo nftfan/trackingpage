@@ -114,30 +114,15 @@
     .ml-pin-marker{width:24px;height:32px;position:relative;display:flex;justify-content:center;}
     .ml-pin-head{width:24px;height:24px;background:#c084fc;border-radius:50% 50% 50% 0;transform:rotate(-45deg);border:1.5px solid #e8e8e8;}
     .ml-name-label{font-size:7px;font-weight:600;color:#fafafa;background:#1b1a18;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);border:1px solid #3c3b37;border-radius:999px;padding:3px 6px;white-space:nowrap;letter-spacing:0.05em;text-transform:uppercase;pointer-events:none;}
-    .ml-seg-label{display:inline-flex;align-items:center;gap:4px;padding:3px 7px;border-radius:999px;font-size:8px;font-weight:800;color:#000;font-family:Menlo,Monaco,Consolas,monospace;letter-spacing:.02em;white-space:nowrap;pointer-events:none;}
-    .ml-seg-label.start{background:#facc15;border:1px solid #eab308;}
-    .ml-seg-label.end{background:#75b4f0;border:1px solid #7fb29e;color:#1e1d1b;}
     /* Selected-segment distance milestones — restored every 0.5 km. */
-    .ml-dist-marker{width:18px;height:18px;background:#977cae;border:2px solid #fff;border-radius:50% 50% 50% 0;transform:rotate(-45deg);display:flex;align-items:center;justify-content:center;pointer-events:none;}
-    .ml-dist-text{transform:rotate(45deg);font-family:Menlo,Monaco,Consolas,monospace;font-size:9px;font-weight:800;color:#fff;line-height:1;}
+    .ml-dist-marker{width:max-content;height:25px;border-left:2px solid #562381;pointer-events:none;}
+    .ml-dist-text{box-sizing:content-box;min-width:3ch;width:max-content;padding:2px 9px 2px 4px;background:#7639ae;clip-path:polygon(0 0,100% 0,calc(100% - 4px) 50%,100% 100%,0 100%);color:white;font:700 11px/14px system-ui,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:center;}
     /* Segment start/end square markers — intentionally compact to reduce accidental taps. */
-    .ml-seg-sq{
-      width:26px;height:26px;
-      display:flex;align-items:center;justify-content:center;
-      cursor:pointer;pointer-events:all;
-      background:transparent;border:0;
-    }
-    .ml-seg-sq::before{
-      content:"";
-      width:11px;height:11px;
-      border:1.5px solid #f4f4f3;
-      border-radius:3px;
-      box-shadow:none;
-      transition:transform .12s ease;
-    }
-    .ml-seg-sq.start-sq::before{background:#1765ad;}
-    .ml-seg-sq.end-sq::before{background:#e28a47;}
-    .ml-seg-sq:active::before{transform:scale(1.15);}
+    .segment-flag{width:max-content;height:28px;cursor:pointer;z-index:2;}
+    .segment-flag.start{border-left:2px solid #aa4c08;}
+    .segment-flag.end{border-right:2px solid #155598;}
+    .segment-flag.start .ml-dist-text{background:#ee882e;color:#261202;}
+    .segment-flag.end .ml-dist-text{background:#1765ad;padding:2px 4px 2px 9px;clip-path:polygon(0 0,100% 0,100% 100%,0 100%,4px 50%);}
 
 
     .icon-bar{display:flex;align-items:center;justify-content:space-evenly;background:#21201e;border:1px solid #282725;border-radius:var(--radius-md);padding:6px;flex-shrink:0;gap:2px;}
@@ -867,7 +852,6 @@
 @media(prefers-reduced-motion:reduce){.saved-dot-count{animation:none!important}}
 </style>
 <style>
-.ml-dist-marker.next-stop{background:#732bbd;outline:3px solid white;z-index:3}
 </style>
 </head>
 <body>
@@ -1639,25 +1623,8 @@
     }
     return null;
   }
-  function routePosition(p, coords) {
-    let walked = 0, along = 0, nearest = Infinity;
-    const scale = Math.cos(p.lat * Math.PI / 180);
-    for (let i=1; i<coords.length; i++) {
-      const a=coords[i-1], b=coords[i];
-      const x=(b.lng-a.lng)*scale, y=b.lat-a.lat;
-      const length=haversineKm(a,b);
-      if (!length) continue;
-      const fraction=Math.max(0, Math.min(1, ((p.lng-a.lng)*scale*x+(p.lat-a.lat)*y)/(x*x+y*y)));
-      const distance=haversineKm(p,{lat:a.lat+fraction*y,lng:a.lng+fraction*(b.lng-a.lng)});
-      if (distance<nearest) { nearest=distance; along=walked+length*fraction; }
-      walked+=length;
-    }
-    return {along,length:walked,nearest};
-  }
-
   // ── Segment focus helper (used by squares + dropdown) ─────────────────────
-  let pinnedSegment = null, highlightedStop = null;
-  let navKey = '', direction = 0, extreme = 0;
+  let pinnedSegment = null;
   const pinKey = 'lf:pinnedSegment';
   function restorePinnedSegment() {
     try {
@@ -1670,69 +1637,39 @@
   function focusSegment(id) {
     if (!segments.some(s => s.id === id)) return;
     isolateSegment(id);
-    updateSegLiveDot(currentLatLng);
     showToast(`Focused Segment #${id}`);
   }
 
 
-  // ── Segment start/end square markers ─────────────────────────────────────
-  // Small red square at start, green square at end of a segment.
-  // Compact hit target reduces accidental endpoint selection while walking.
-  function addSegmentEndpointSquares(s) {
-    const start = s.coords[0];
-    const end   = s.coords[s.coords.length - 1];
-
-
-    const mkSquare = (cls, title, coord) => {
-      const el = document.createElement('div');
-      el.className = `ml-seg-sq ${cls}`;
-      el.title = title;
-      const m = new maplibregl.Marker({ element: el, anchor: 'center' })
-        .setLngLat([coord.lng, coord.lat])
-        .addTo(map);
-
-
-      const handler = e => {
-        e.stopPropagation();
-        e.preventDefault();
-        focusSegment(s.id);
-      };
-      el.addEventListener('click', handler);
-      el.addEventListener('touchend', handler, { passive: false });
-
-
-      segMarkers.push(m);
-    };
-
-
-    mkSquare('start-sq', `S#${s.id} Start`, start);
-    mkSquare('end-sq',   `S#${s.id} End`,   end);
+  function addSegmentEndpointFlags(segment) {
+    const distance = pathLengthKm(segment.coords).toFixed(2);
+    for (const [label,point,anchor] of [
+      ['Start',segment.coords[0],'bottom-left'],
+      ['End',segment.coords.at(-1),'bottom-right']
+    ]) {
+      const flag = document.createElement('div');
+      flag.className = 'segment-flag '+label.toLowerCase();
+      flag.title = 'Segment #'+segment.id+' · '+label+' · '+distance+' km';
+      flag.setAttribute('aria-label',flag.title);
+      flag.setAttribute('role','button');
+      flag.tabIndex=0;
+      const face=document.createElement('div');
+      face.className='ml-dist-text';
+      face.textContent=label;
+      flag.append(face);
+      function focus(event) {
+        event.preventDefault();
+        event.stopPropagation();
+        focusSegment(segment.id);
+      }
+      flag.addEventListener('click',focus);
+      flag.addEventListener('keydown',event=>{
+        if(event.key==='Enter'||event.key===' ') focus(event);
+      });
+      segMarkers.push(new maplibregl.Marker({element:flag,anchor})
+        .setLngLat([point.lng,point.lat]).addTo(map));
+    }
   }
-
-
-  function addSegmentDetailMarkers(s) {
-    // Add text label markers (start/end) for the focused segment
-    const km = pathLengthKm(s.coords);
-    const start = s.coords[0], end = s.coords[s.coords.length - 1];
-
-
-    const mkLabel = (text, cls, coord) => {
-      const el = document.createElement('div');
-      el.className = `ml-seg-label ${cls}`;
-      el.textContent = text;
-      const m = new maplibregl.Marker({ element: el, anchor: 'bottom-left' }).setLngLat([coord.lng, coord.lat]).addTo(map);
-      segMarkers.push(m);
-    };
-
-
-    mkLabel(`S#${s.id} · ${km.toFixed(2)} km`, 'start', start);
-    mkLabel(`E#${s.id}`, 'end', end);
-
-
-    // Also keep the red/green squares for the focused segment
-    addSegmentEndpointSquares(s);
-  }
-
 
   function isolateSegment(id, route = null, focus = true) {
     
@@ -1755,7 +1692,7 @@
 
 
     // Add detail markers (labels + squares) for the selected segment
-    addSegmentDetailMarkers(s);
+    addSegmentEndpointFlags(s);
 
 
     // Restore segment milestones every 0.5 km.
@@ -1769,7 +1706,7 @@
         el.className = 'ml-dist-marker';
         el.title = `${milestoneDistance.toFixed(1)} km`;
         el.innerHTML = `<div class="ml-dist-text">${milestoneIndex}</div>`;
-        const marker = new maplibregl.Marker({ element: el, anchor: 'bottom' })
+        const marker = new maplibregl.Marker({ element: el, anchor: 'bottom-left' })
           .setLngLat([pt.lng, pt.lat])
           .addTo(map);
         distMarkers.push(marker);
@@ -1779,7 +1716,6 @@
     }
 
 
-    updateSegLiveDot(currentLatLng);
     if (!focus) return true;
     const lngs = s.coords.map(c => c.lng), lats = s.coords.map(c => c.lat);
     cancelPendingLocate();
@@ -1824,38 +1760,6 @@
 
 
 
-
-  function updateSegLiveDot(latlng) {
-    if (!pinnedSegment || !latlng) return;
-    const pos = routePosition({lat:latlng[0],lng:latlng[1]}, pinnedSegment.coords);
-    const key = JSON.stringify([pinnedSegment.key,currentUserId,currentWorkerName]);
-    if (navKey !== key) {
-      navKey = key;
-      direction = Number(safeStorage.getItem('lf:segmentDirection:'+key));
-      extreme = NaN;
-    }
-    // Start from the nearer end. A sustained reversal overrides that initial inference.
-    if (pos.nearest <= 0.1) {
-      const previous = direction;
-      if (direction !== 1 && direction !== -1) {
-        direction = pos.along <= pos.length/2 ? 1 : -1;
-        extreme = pos.along;
-      }
-      if (!Number.isFinite(extreme)) extreme = pos.along;
-      if ((extreme-pos.along)*direction > 0.045) direction = -direction;
-      extreme = direction > 0 ? Math.max(extreme,pos.along) : Math.min(extreme,pos.along);
-      if (previous !== direction) safeStorage.setItem('lf:segmentDirection:'+key,String(direction));
-    }
-    const forward = direction ? direction > 0 : pos.along <= pos.length/2;
-    const passed = pos.along + (forward ? 0.012 : -0.012);
-    const index = forward ? Math.floor(passed/0.5)+1 : Math.ceil(passed/0.5)-1;
-    const marker = index >= 1 && index <= distMarkers.length ? distMarkers[index-1] : null;
-    if (highlightedStop !== marker) {
-      highlightedStop?.getElement().classList.remove('next-stop');
-      marker?.getElement().classList.add('next-stop');
-      highlightedStop = marker;
-    }
-  }
 
   // ── Dots & trails rendering ───────────────────────────────────────────────
   function actionColor(color) {
@@ -3596,7 +3500,6 @@
     }
     ensureLocMarker(currentLatLng);
     
-    updateSegLiveDot(currentLatLng);
     if (focus) {
       map.easeTo({center:[currentLatLng[1],currentLatLng[0]],zoom:Math.max(map.getZoom(),18),duration:0});
     }
