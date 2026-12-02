@@ -419,13 +419,6 @@
     .maplibregl-popup-content{padding-right:30px!important;}
     .maplibregl-popup-close-button{color:var(--text);font-size:20px;min-width:26px;min-height:26px;}
     #shiftMistakesTitle{font-size:16px;}
-  .location-area{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;--left:#548c75;--right:#9270da;--edge:#5b5953}
-  .location-area[data-event="mistake"]{--left:#91bdeb;--right:#91bdeb;--edge:#1765ad}
-  .location-area rect{stroke:none;fill-opacity:.28;transition:fill .35s}
-  .location-area .left-half{fill:var(--left)}
-  .location-area .right-half{fill:var(--right)}
-  .location-area path{fill:none;stroke:var(--edge);stroke-width:1.6;vector-effect:non-scaling-stroke;transition:stroke .35s}
-  @media(prefers-reduced-motion:reduce){.location-area *{transition:none!important}}
   
     .challenge-chip{--accent:#f2b386;--meter:0%;gap:8px;height:auto;overflow:hidden;padding:6px 10px 8px;border:1px solid #655245;border-radius:10px;background:#312217;color:#fff8f3;font-family:Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums;}
     .challenge-chip.right{--accent:#bfb8ff;--meter:100%;background:#363532;border-color:#565377;color:#faf8ff}
@@ -522,7 +515,9 @@
     #workerHistory.history-active { border-color: #b8a3df; }
     #dotNavPulse { left: 5px; top: 5px; width: 7px; height: 7px; transform: none; border-width: 3px; }
     .ml-name-label { background: #252422; padding: 2px 4px; border: 0; border-radius: 2px; }
-    .gps-point { width: 12px; height: 12px; border: 2px solid white; border-radius: 50%; background: #7e22ce; }
+    .gps-point { width:24px; height:28px; pointer-events:none; }
+    .gps-point svg { display:block; width:100%; height:100%; }
+    #rotateMap { position:absolute; bottom:14px; right:8px; z-index:3; min-width:48px; height:44px; padding:0 6px; background:#242224; color:white; border:1px solid #8a848c; font:700 14px system-ui; cursor:pointer; }
     .worker-history-dot, .shift-endpoint-dot { width: 11px; height: 11px; border-width: 1px; }
     .controls { gap: 5px; }
     .controls > button {
@@ -822,7 +817,7 @@
 }
 
 .worker-main .quick-actions {
-  display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px;
+  display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px;
   padding:5px 5px 1px; position:static;
 }
 .worker-main .quick-actions > button.icon-btn {
@@ -870,11 +865,15 @@
 .round-capsules [data-state="lost"]{background:#a33138}
 #roundBar{display:grid;grid-template-columns:repeat(25,minmax(0,1fr));gap:2px}
 #roundBar span{box-sizing:border-box;height:6px;border:1px solid #827f77;border-radius:1px}
-#roundBar span.filled{background:#45bf76;border-color:#45bf76}
+#roundBar span.filled{background:#f49639;border-color:#f49639}
 .saved-dot-count{font:800 14px/20px system-ui;padding:1px 5px;border-radius:12px;box-shadow:0 0 9px #67ed9d;animation:round-icon-rise 820ms ease-out both!important}
 .saved-dot-count.smash{box-shadow:0 0 9px #75baff}
 @keyframes round-icon-rise{0%{opacity:0;transform:scale(.75)}15%{opacity:1}100%{opacity:0;transform:translate(var(--drift),-26px)}}
 @media(prefers-reduced-motion:reduce){.saved-dot-count{animation:none!important}}
+</style>
+<style>
+.worker-main .quick-actions #nextSegPoint{background:#703caf!important;border-color:#ad86df!important;color:white;padding:0 2px}
+.ml-dist-marker.next-stop{background:#732bbd;outline:3px solid white;z-index:3}
 </style>
 </head>
 <body>
@@ -884,6 +883,7 @@
 <div class="app"><main class="worker-main"><div id="startupNotice" role="status" hidden></div>
 <div class="map-card">
 <div aria-label="Map showing posted dots" id="map" role="application"></div>
+<button type="button" id="rotateMap" aria-label="Rotate map clockwise by 90 degrees" title="Rotate map clockwise by 90 degrees">↻ 90°</button>
 <div aria-live="polite" class="shift-view-status" id="shiftViewStatus" role="status"><span id="shiftViewStatusText"></span><button id="showAllDotsBtn" type="button">Show all</button></div>
 <div class="map-credits" style="position:absolute;bottom:0;right:0;z-index:2;background:#181715;padding:1px 4px;font-size:8px;"><a href="https://www.openstreetmap.org/copyright" rel="noopener" target="_blank">© OpenStreetMap contributors</a></div>
 </div>
@@ -897,11 +897,10 @@
 </button><button class="icon-btn" id="cameraBtn" title="Upload Proof">
 <svg fill="none" height="22" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="22"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
 <span class="icon-caption">Camera</span>
-</button><button aria-controls="shiftMistakesBackdrop" aria-haspopup="dialog" aria-label="Current shift mistakes" class="icon-btn danger-icon" id="shiftMistakesBtn" title="Current shift mistakes" type="button">
-<svg aria-hidden="true" fill="none" height="22" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="22"><path d="M10.3 3.9 1.8 18.6A2 2 0 0 0 3.5 21h17a2 2 0 0 0 1.7-2.4L13.7 3.9a2 2 0 0 0-3.4 0Z"></path><path d="M12 9v4M12 17h.01"></path></svg>
-<span aria-atomic="true" aria-live="polite" class="badge" id="shiftMistakesBadge">0</span>
-<span class="icon-caption">Mistakes</span>
-</button></nav>
+</button><button class="icon-btn" id="btnLocate" title="Locate me">
+<svg fill="none" height="20" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="20"><circle cx="12" cy="12" r="7"></circle><line x1="12" x2="12" y1="1" y2="5"></line><line x1="12" x2="12" y1="19" y2="23"></line><line x1="1" x2="5" y1="12" y2="12"></line><line x1="19" x2="23" y1="12" y2="12"></line></svg>
+<span class="icon-caption">Locate</span>
+</button><button type="button" class="icon-btn" id="nextSegPoint" title="Show next segment milestone"><span aria-hidden="true">➤</span><span class="icon-caption" id="nextSegLabel">Next stop</span></button></nav>
 <div aria-label="Mailbox actions" class="controls two-tap-controls" role="group">
 
 <button aria-label="Record delivered flyer" class="btn-post" disabled="" id="btnPost" type="button">
@@ -935,9 +934,10 @@
 
 </div>
 </div>
-<nav aria-label="Worker controls" class="icon-bar compact-actions horizontal-actions"><button class="icon-btn" id="btnLocate" title="Locate me">
-<svg fill="none" height="20" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="20"><circle cx="12" cy="12" r="7"></circle><line x1="12" x2="12" y1="1" y2="5"></line><line x1="12" x2="12" y1="19" y2="23"></line><line x1="1" x2="5" y1="12" y2="12"></line><line x1="19" x2="23" y1="12" y2="12"></line></svg>
-<span class="icon-caption">Locate</span>
+<nav aria-label="Worker controls" class="icon-bar compact-actions horizontal-actions"><button aria-controls="shiftMistakesBackdrop" aria-haspopup="dialog" aria-label="Current shift mistakes" class="icon-btn danger-icon" id="shiftMistakesBtn" title="Current shift mistakes" type="button">
+<svg aria-hidden="true" fill="none" height="22" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="22"><path d="M10.3 3.9 1.8 18.6A2 2 0 0 0 3.5 21h17a2 2 0 0 0 1.7-2.4L13.7 3.9a2 2 0 0 0-3.4 0Z"></path><path d="M12 9v4M12 17h.01"></path></svg>
+<span aria-atomic="true" aria-live="polite" class="badge" id="shiftMistakesBadge">0</span>
+<span class="icon-caption">Mistakes</span>
 </button><button aria-label="Navigate to last dot" class="icon-btn" id="btnDotNav" title="Navigate to last dot" type="button">
 <svg aria-hidden="true" id="dotNavIcon" viewbox="0 0 24 24"><circle cx="12" cy="12" fill="none" r="8.5" stroke="currentColor" stroke-width="1.8"></circle><circle cx="12" cy="12" fill="currentColor" r="3.5"></circle></svg>
 <span aria-hidden="true" id="dotNavPulse"></span><span class="icon-caption">Last dot</span>
@@ -1024,7 +1024,7 @@
 <label for="segmentNumber">Segment number</label>
 <div class="segment-view-row"><input class="input" id="segmentNumber" type="text" inputmode="numeric" pattern="[0-9]+" required autocomplete="off"><button type="submit">View segment</button></div>
 <p id="segmentNumberFeedback" role="status"></p>
-</form><div id="segmentViewList"></div><button id="hideSegmentView" type="button">Hide selected segment</button></dialog>
+</form><div id="segmentViewList"></div></dialog>
 <div aria-modal="true" class="modal-backdrop" id="loginBackdrop" role="dialog">
 <div class="modal">
 <div class="popup-title-row"><h2>Enter FF ID</h2><button aria-label="Close FF ID popup" class="popup-close" id="closeLogin" type="button">×</button></div>
@@ -1365,7 +1365,6 @@
   let segmentsLoadError = false;
   let segmentSettingsReady = false;
   let assignedSegmentKeys = new Set();
-  let segLiveDotSelected = false;
   const SEG_SNAP_KM = 0.25;
 
 
@@ -1624,6 +1623,7 @@
 
 
     // After style is ready, load Firebase data
+    restorePinnedSegment();
     loadSegments();
   });
 
@@ -1652,29 +1652,37 @@
     }
     return null;
   }
-  function projectOntoSegment(p, a, b) {
-    const dx = b.lat - a.lat, dy = b.lng - a.lng, lenSq = dx*dx + dy*dy;
-    if (lenSq === 0) return a;
-    const t = Math.max(0, Math.min(1, ((p.lat-a.lat)*dx + (p.lng-a.lng)*dy) / lenSq));
-    return { lat: a.lat + t*dx, lng: a.lng + t*dy };
-  }
-  function closestOnPolyline(p, coords) {
-    let best = null, bestD = Infinity;
-    for (let i = 0; i < coords.length-1; i++) {
-      const pt = projectOntoSegment(p, coords[i], coords[i+1]);
-      const d = haversineKm(p, pt);
-      if (d < bestD) { bestD = d; best = pt; }
+  function routePosition(p, coords) {
+    let walked = 0, along = 0, nearest = Infinity;
+    const scale = Math.cos(p.lat * Math.PI / 180);
+    for (let i=1; i<coords.length; i++) {
+      const a=coords[i-1], b=coords[i];
+      const x=(b.lng-a.lng)*scale, y=b.lat-a.lat;
+      const length=haversineKm(a,b);
+      if (!length) continue;
+      const fraction=Math.max(0, Math.min(1, ((p.lng-a.lng)*scale*x+(p.lat-a.lat)*y)/(x*x+y*y)));
+      const distance=haversineKm(p,{lat:a.lat+fraction*y,lng:a.lng+fraction*(b.lng-a.lng)});
+      if (distance<nearest) { nearest=distance; along=walked+length*fraction; }
+      walked+=length;
     }
-    return { point: best, distKm: bestD };
+    return {along,length:walked,nearest};
   }
-
 
   // ── Segment focus helper (used by squares + dropdown) ─────────────────────
-  let viewedSegmentId = null;
+  let viewedSegmentId = null, pinnedSegment = null, nextStop = null, highlightedStop = null;
+  let navKey = '', direction = 0, extreme = 0;
+  const pinKey = 'lf:pinnedSegment';
+  function restorePinnedSegment() {
+    try {
+      const saved = JSON.parse(safeStorage.getItem(pinKey));
+      if (saved?.key && saved.coords?.length >= 2 && saved.coords.every(p => Number.isFinite(p.lat) && Number.isFinite(p.lng))) {
+        isolateSegment(saved.id, saved);
+      }
+    } catch {}
+  }
   function focusSegment(id) {
     if (!segments.some(s => s.id === id)) return;
     segSelect.value = String(id);
-    segLiveDotSelected = true;
     isolateSegment(id);
     updateSegLiveDot(currentLatLng);
     showToast(`Focused Segment #${id}`);
@@ -1716,22 +1724,6 @@
   }
 
 
-  // Clear segment lines, endpoint squares, labels and distance markers.
-  function clearSegmentDisplay() {
-    viewedSegmentId = null;
-    
-    segMarkers.forEach(m => m.remove()); segMarkers.length = 0;
-    distMarkers.forEach(m => m.remove()); distMarkers.length = 0;
-
-
-    // Keep segment source empty — lines shown only on selection
-    if (map.getSource('segments')) map.getSource('segments').setData(fc());
-
-
-    // Unselected segments have no markers or lines.
-  }
-
-
   function addSegmentDetailMarkers(s) {
     // Add text label markers (start/end) for the focused segment
     const km = pathLengthKm(s.coords);
@@ -1756,14 +1748,16 @@
   }
 
 
-  function isolateSegment(id) {
+  function isolateSegment(id, route = null, focus = true) {
     
-    const s = segments.find(seg => seg.id === id);
+    const s = route || segments.find(seg => seg.id === id);
     if (!s) return false;
 
 
     if (!map.getSource('segments')) return false;
     viewedSegmentId = id;
+    pinnedSegment = s;
+    safeStorage.setItem(pinKey, JSON.stringify(s));
 
 
     // Clear previous markers
@@ -1800,6 +1794,8 @@
     }
 
 
+    updateSegLiveDot(currentLatLng);
+    if (!focus) return true;
     const lngs = s.coords.map(c => c.lng), lats = s.coords.map(c => c.lat);
     cancelPendingLocate();
     map.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]], { padding: 50, duration: 0 });
@@ -1835,11 +1831,9 @@
 
 
       segmentsLoaded = true; segmentsLoadError = false;
+      const fresh = pinnedSegment && segments.find(s => s.key === pinnedSegment.key);
+      if (fresh) isolateSegment(fresh.id, fresh, false);
       refreshAssignedSegments();
-     
-      // Load choices only; keep all segment geometry hidden.
-      clearSegmentDisplay();
-      console.log(`Loaded ${segments.length} segment(s) — hidden until selected`);
     }).catch(err => { segmentsLoadError = true; refreshAssignedSegments(); console.error('Segment load error:', err); showToast('Segments could not load. Reload to try again.'); });
   }
 
@@ -1853,6 +1847,7 @@
   function refreshAssignedSegments() {
     const previous = viewedSegmentId === null ? '' : String(viewedSegmentId);
     const allowed = segments.filter(isSegmentAssigned);
+    if (pinnedSegment && !allowed.some(s => s.key === pinnedSegment.key)) allowed.push(pinnedSegment);
     segSelect.replaceChildren(new Option(segmentSettingsReady ? (allowed.length ? 'None' : 'No assigned segments') : 'Loading assignments…', ''));
     for (const s of allowed) segSelect.add(new Option(String(s.id), String(s.id)));
     segSelect.disabled = !segmentsLoaded || !segmentSettingsReady || !allowed.length;
@@ -1860,25 +1855,61 @@
     else { segSelect.value = ''; }
   }
   function resetSegmentAssignments() {
-    clearSegmentDisplay();
-    segLiveDotSelected = false;
     assignedSegmentKeys = new Set(); segmentSettingsReady = false;
     refreshAssignedSegments();
   }
-  // Segment snap helper intentionally does not draw a live purple dot.
   function updateSegLiveDot(latlng) {
-    return;
+    if (!pinnedSegment || !latlng) return;
+    const pos = routePosition({lat:latlng[0],lng:latlng[1]}, pinnedSegment.coords);
+    const key = JSON.stringify([pinnedSegment.key,currentUserId,currentWorkerName]);
+    if (navKey !== key) {
+      navKey = key;
+      direction = Number(safeStorage.getItem('lf:segmentDirection:'+key));
+      extreme = NaN;
+    }
+    // Start from the nearer end. A sustained reversal overrides that initial inference.
+    if (pos.nearest <= 0.1) {
+      const previous = direction;
+      if (direction !== 1 && direction !== -1) {
+        direction = pos.along <= pos.length/2 ? 1 : -1;
+        extreme = pos.along;
+      }
+      if (!Number.isFinite(extreme)) extreme = pos.along;
+      if ((extreme-pos.along)*direction > 0.045) direction = -direction;
+      extreme = direction > 0 ? Math.max(extreme,pos.along) : Math.min(extreme,pos.along);
+      if (previous !== direction) safeStorage.setItem('lf:segmentDirection:'+key,String(direction));
+    }
+    const forward = direction ? direction > 0 : pos.along <= pos.length/2;
+    const passed = pos.along + (forward ? 0.012 : -0.012);
+    const index = forward ? Math.floor(passed/0.5)+1 : Math.ceil(passed/0.5)-1;
+    const marker = index >= 1 && index <= distMarkers.length ? distMarkers[index-1] : null;
+    const end = forward ? pinnedSegment.coords.at(-1) : pinnedSegment.coords[0];
+    const label = marker ? 'Next #'+index : forward ? 'End' : 'Start';
+    nextStop = {label, point:marker ? marker.getLngLat() : [end.lng,end.lat]};
+    if (highlightedStop !== marker) {
+      highlightedStop?.getElement().classList.remove('next-stop');
+      marker?.getElement().classList.add('next-stop');
+      highlightedStop = marker;
+    }
+    document.getElementById('nextSegLabel').textContent = label;
   }
-
+  document.getElementById('nextSegPoint').addEventListener('click', async () => {
+    if (!pinnedSegment) { showToast('Choose a segment first'); return; }
+    if (!currentLatLng || Date.now()-lastFixTime>30000) {
+      if (!await goToCurrentLocation()) return;
+    }
+    updateSegLiveDot(currentLatLng);
+    cancelPendingLocate();
+    map.easeTo({center:nextStop.point,zoom:Math.max(map.getZoom(),16),duration:300});
+    showToast('Segment #'+pinnedSegment.id+' · '+nextStop.label);
+  });
 
   segSelect.addEventListener('change', e => {
     if (!e.target.value) {
-      segLiveDotSelected = false;
-      clearSegmentDisplay();
+      if (pinnedSegment) segSelect.value = String(pinnedSegment.id);
       return;
     }
     const n = parseInt(e.target.value, 10);
-    segLiveDotSelected = true;
     if (isolateSegment(n)) showToast(`Focused Segment #${n}`);
     else showToast('Segment not found');
     updateSegLiveDot(currentLatLng);
@@ -1947,11 +1978,13 @@
     if (!locationMarker) {
       const el = document.createElement('div');
       el.className = "gps-point";
-      locationMarker = new maplibregl.Marker({ element: el, anchor: 'center' }).setLngLat([latlng[1], latlng[0]]).addTo(map);
+      el.setAttribute('role','img');
+      el.setAttribute('aria-label','Your location');
+      el.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 28"><path d="M1 1 L22 16 L13 17 L9 26 Z" fill="#9333ea" stroke="white" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+      locationMarker = new maplibregl.Marker({ element: el, anchor: 'top-left', offset:[-1,-1] }).setLngLat([latlng[1], latlng[0]]).addTo(map);
     } else {
       locationMarker.setLngLat([latlng[1], latlng[0]]);
     }
-    projectLocationArea();
   }
 
 
@@ -2564,19 +2597,10 @@
     const worker=currentWorkerName.trim().toLowerCase();
     return cachedMistakes.filter(m=>m.workerName.toLowerCase()===worker);
   }
-  let ringMistakesReady=false,ringMistakesSeen=null,ringWorkerKey='';
-  function updateRingMistakes(mistakes){
-    if(!ringMistakesReady||!currentUserId||!currentWorkerName)return;
-    const key=JSON.stringify([currentUserId,currentWorkerName]);
-    const ids=new Set(mistakes.map(m=>m.type+'|'+m.timestamp));
-    if(ringWorkerKey===key&&ringMistakesSeen&&[...ids].some(id=>!ringMistakesSeen.has(id)))showAreaMistake();
-    ringWorkerKey=key;ringMistakesSeen=ids;
-  }
   function renderCurrentShiftMistakes(){
     const status=document.getElementById('shiftMistakesStatus');
     const rows=document.getElementById('shiftMistakesRows');
     const mistakes=currentUserId ? currentShiftMistakes() : [];
-    updateRingMistakes(mistakes);
     const badge=document.getElementById('shiftMistakesBadge');
     badge.textContent=String(mistakes.length);
     badge.classList.toggle('show',mistakes.length>0);
@@ -2785,7 +2809,6 @@
     if (typeof myPostsUnsub==='function'){myPostsUnsub();myPostsUnsub=null;}
     let normalDots=[], clickDots=[];
     let normalReady=false,clicksReady=false;
-    ringMistakesReady=false;ringMistakesSeen=null;
     renderMistakes([]);
     const combine=()=>{
       if(normalReady && clicksReady){hideLoader();document.getElementById("startupNotice").hidden=true;}
@@ -2801,7 +2824,7 @@
       syncChallengeFromDots(allDots);
       updateCampaignProgress(teamDots,teamPosts);
       populateShiftSelect(allDots);
-      if(normalReady && clicksReady){ringMistakesReady=true;renderMistakes(allDots);}
+      if(normalReady && clicksReady)renderMistakes(allDots);
     };
     const nRef=query(ref(db,`userPosts/${id}`),orderByChild('timestamp'));
     const oRef=query(ref(db,`userPostClicks/${id}`),orderByChild('timestamp'));
@@ -2960,7 +2983,6 @@
       return;
     }
     segSelect.value = String(number);
-    segLiveDotSelected = true;
     updateSegLiveDot(currentLatLng);
     segmentViewDialog.close();
     showToast('Focused Segment #' + number);
@@ -2984,7 +3006,6 @@
   }
   document.getElementById('segmentRailBtn').addEventListener('click',()=>{document.getElementById('segmentNumberForm').reset();segmentNumberFeedback.textContent='';renderSegmentView();segmentViewDialog.showModal();});
   document.getElementById('closeSegmentView').addEventListener('click',()=>segmentViewDialog.close());
-  document.getElementById('hideSegmentView').addEventListener('click',()=>{segSelect.value='';segSelect.dispatchEvent(new Event('change'));segmentViewDialog.close();});
   new MutationObserver(()=>{if(segmentViewDialog.open)renderSegmentView();}).observe(segSelect,{childList:true});
   document.getElementById('closeLogin').addEventListener('click',()=>{hideLogin();changeUserBtn.focus();});
   document.getElementById('closeWorker').addEventListener('click',()=>{closeWorkerModal();document.getElementById('btnStartWorker').focus();});
@@ -3617,49 +3638,6 @@
   shiftDashBackdrop.addEventListener('click',e=>{if(e.target===shiftDashBackdrop)shiftDashBackdrop.classList.remove('show');});
 
 
-  // Equal left and right panels share a divider at the location marker anchor.
-  const halfWidthMetres=22.86;
-  const heightMetres=15.24;
-  const svgNS='http://www.w3.org/2000/svg';
-  const locationArea=document.createElementNS(svgNS,'svg');
-  locationArea.setAttribute('class','location-area');
-  locationArea.setAttribute('aria-hidden','true');
-  const halves=document.createElementNS(svgNS,'g');
-  halves.setAttribute('visibility','hidden');
-  for(const [side,x] of [['left',-1],['right',0]]){
-    const part=document.createElementNS(svgNS,'rect');
-    for(const [key,value] of Object.entries({class:side+'-half',x,y:-0.5,width:1,height:1}))
-      part.setAttribute(key,String(value));
-    halves.append(part);
-  }
-  const edges=document.createElementNS(svgNS,'path');
-  edges.setAttribute('d','M-1 -.5 H1 V.5 H-1 Z M0 -.5 V.5');
-  halves.append(edges);
-  locationArea.append(halves);
-  map.getCanvas().after(locationArea);
-  let mistakeTimer=0;
-  function showAreaMistake(){
-    clearTimeout(mistakeTimer);
-    locationArea.dataset.event='mistake';
-    mistakeTimer=setTimeout(()=>{delete locationArea.dataset.event;},5000);
-  }
-  function projectLocationArea(){
-    if(!locationMarker)return;
-    const anchor=locationMarker.getLngLat();
-    const center=map.project(anchor);
-    const adjacent=map.unproject([center.x+1,center.y]);
-    const metresPerPixel=anchor.distanceTo(adjacent);
-    if(!Number.isFinite(metresPerPixel)||metresPerPixel<=0){
-      halves.setAttribute('visibility','hidden');
-      return;
-    }
-    halves.setAttribute('transform',`translate(${center.x} ${center.y}) scale(${halfWidthMetres/metresPerPixel} ${heightMetres/metresPerPixel})`);
-    halves.setAttribute('visibility','visible');
-  }
-  map.on('move',projectLocationArea);
-  map.on('resize',projectLocationArea);
-
-
   // ── Geolocation ───────────────────────────────────────────────────────────
   function syncPostButtons(){
     const active = !!currentUserId && !!currentWorkerName && !workerShiftEnded();
@@ -3807,6 +3785,9 @@
     return postDot('green');
   }
 
+  document.getElementById('rotateMap').addEventListener('click', () => {
+    map.jumpTo({bearing:map.getBearing() - 90});
+  });
   btnLocate.addEventListener('click',()=>{
     cancelPendingLocate();
     if(replayActive)stopHistory();
