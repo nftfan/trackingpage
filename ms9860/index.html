@@ -2447,18 +2447,33 @@
   let cachedMistakes = [];
   let inactivityTimer;
   function computeMistakes(dots,now=Date.now()){
+    const minute=60000, breakMs=60*minute;
     let nextDeadline=Infinity;
     const mistakes=[], groups=new Map();
-    for(const d of dots){const name=String(d.workerName||'').trim();if(!name||name.toLowerCase()==='admin'||d.color!=='green'||!Number.isFinite(Number(d.timestamp)))continue;const key=name.toLowerCase();if(!groups.has(key))groups.set(key,{name,times:[]});groups.get(key).times.push(Number(d.timestamp));}
-    for(const r of Object.values(shiftRegistry)){const name=String(r.firstName||'').trim();if(name&&name.toLowerCase()!=='admin'&&Number(r.startedAt)>0&&!groups.has(name.toLowerCase()))groups.set(name.toLowerCase(),{name,times:[]});}
+    for(const d of dots){
+      const name=String(d.workerName||'').trim(), t=Number(d.timestamp);
+      if(!name||name.toLowerCase()==='admin'||d.color!=='green'||!Number.isFinite(t)||t<=0||t>now)continue;
+      const key=name.toLowerCase();
+      if(!groups.has(key))groups.set(key,{name,times:[]});
+      groups.get(key).times.push(t);
+    }
     for(const {name,times} of groups.values()){
-      const r=workerShiftRecord(name),start=Number(r.startedAt)||0,end=Number(r.endedAt)||0;
-      times.sort((a,b)=>a-b);let last=start||times[0];if(!last)continue;
-      const until=end||(start?now:(times.at(-1)||last));
-      function gap(to){for(let t=last+60000;t<=to;t+=60000)mistakes.push({workerName:name,type:'inactivity',timestamp:t,message:'1 min passed no delivery recorded'});}
-      for(const t of times){if(t<last||t>until)continue;gap(t);last=t;}
-      gap(until);
-      if(!end&&start)nextDeadline=Math.min(nextDeadline,last+(Math.floor(Math.max(0,now-last)/60000)+1)*60000);
+      const r=workerShiftRecord(name), start=Number(r.startedAt)||0, end=Number(r.endedAt)||0;
+      const valid=times.filter(t=>(!start||t>=start)&&(!end||t<=end)).sort((a,b)=>a-b);
+      if(!valid.length)continue;
+      let last=valid[0];
+      function gap(to){
+        if(to-last>=breakMs)return;
+        for(let t=last+minute;t<=to;t+=minute)
+          mistakes.push({workerName:name,type:'inactivity',timestamp:t,message:'1 min passed no delivery recorded'});
+      }
+      for(let i=1;i<valid.length;i++){gap(valid[i]);last=valid[i];}
+      // Only a registered, unfinished shift can accrue provisional trailing mistakes.
+      // At 60 minutes the entire idle period is excluded; resume on a new green dot.
+      if(start&&!end&&now-last<breakMs){
+        gap(now);
+        nextDeadline=Math.min(nextDeadline,last+(Math.floor((now-last)/minute)+1)*minute);
+      }
     }
     return {mistakes:mistakes.sort((a,b)=>b.timestamp-a.timestamp),nextDeadline};
   }
