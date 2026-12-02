@@ -679,7 +679,8 @@
 #segmentViewDialog::backdrop{background:#000b;}
 #segmentSearch{width:100%;margin-top:8px}#segmentViewList{max-height:min(56dvh,420px);overflow-y:auto;overscroll-behavior:contain;display:grid;gap:6px;margin:8px 0;}
 .segment-view-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 6px;border-bottom:1px solid var(--edge);}
-.segment-view-row strong{font-size:15px;overflow-wrap:anywhere;}
+.segment-view-row span{overflow-wrap:anywhere;}
+#segmentViewList,#segmentViewList button{font-size:11px;font-weight:400;}
 .segment-view-row button{background:var(--control);color:var(--text);border:1px solid var(--edge);border-radius:6px;padding:9px 12px;cursor:pointer;}
 
 /* Full-width worker layout with two horizontal rows of six controls. */
@@ -811,7 +812,7 @@
 }
 
 .worker-main .quick-actions {
-  display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px;
+  display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px;
   padding:5px 5px 1px; position:static;
 }
 .worker-main .quick-actions > button.icon-btn {
@@ -866,7 +867,6 @@
 @media(prefers-reduced-motion:reduce){.saved-dot-count{animation:none!important}}
 </style>
 <style>
-.worker-main .quick-actions #nextSegPoint{background:#703caf!important;border-color:#ad86df!important;color:white;padding:0 2px}
 .ml-dist-marker.next-stop{background:#732bbd;outline:3px solid white;z-index:3}
 </style>
 </head>
@@ -894,7 +894,7 @@
 </button><button class="icon-btn" id="btnLocate" title="Locate me">
 <svg fill="none" height="20" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="20"><circle cx="12" cy="12" r="7"></circle><line x1="12" x2="12" y1="1" y2="5"></line><line x1="12" x2="12" y1="19" y2="23"></line><line x1="1" x2="5" y1="12" y2="12"></line><line x1="19" x2="23" y1="12" y2="12"></line></svg>
 <span class="icon-caption">Locate</span>
-</button><button type="button" class="icon-btn" id="nextSegPoint" title="Show next segment milestone"><span aria-hidden="true">➤</span><span class="icon-caption" id="nextSegLabel">Next stop</span></button></nav>
+</button></nav>
 <div aria-label="Mailbox actions" class="controls two-tap-controls" role="group">
 
 <button aria-label="Record delivered flyer" class="btn-post" disabled="" id="btnPost" type="button">
@@ -1656,7 +1656,7 @@
   }
 
   // ── Segment focus helper (used by squares + dropdown) ─────────────────────
-  let pinnedSegment = null, nextStop = null, highlightedStop = null;
+  let pinnedSegment = null, highlightedStop = null;
   let navKey = '', direction = 0, extreme = 0;
   const pinKey = 'lf:pinnedSegment';
   function restorePinnedSegment() {
@@ -1850,26 +1850,12 @@
     const passed = pos.along + (forward ? 0.012 : -0.012);
     const index = forward ? Math.floor(passed/0.5)+1 : Math.ceil(passed/0.5)-1;
     const marker = index >= 1 && index <= distMarkers.length ? distMarkers[index-1] : null;
-    const end = forward ? pinnedSegment.coords.at(-1) : pinnedSegment.coords[0];
-    const label = marker ? 'Next #'+index : forward ? 'End' : 'Start';
-    nextStop = {label, point:marker ? marker.getLngLat() : [end.lng,end.lat]};
     if (highlightedStop !== marker) {
       highlightedStop?.getElement().classList.remove('next-stop');
       marker?.getElement().classList.add('next-stop');
       highlightedStop = marker;
     }
-    document.getElementById('nextSegLabel').textContent = label;
   }
-  document.getElementById('nextSegPoint').addEventListener('click', async () => {
-    if (!pinnedSegment) { showToast('Choose a segment first'); return; }
-    if (!currentLatLng || Date.now()-lastFixTime>30000) {
-      if (!await goToCurrentLocation()) return;
-    }
-    updateSegLiveDot(currentLatLng);
-    cancelPendingLocate();
-    map.easeTo({center:nextStop.point,zoom:Math.max(map.getZoom(),16),duration:300});
-    showToast('Segment #'+pinnedSegment.id+' · '+nextStop.label);
-  });
 
   // ── Dots & trails rendering ───────────────────────────────────────────────
   function actionColor(color) {
@@ -2950,7 +2936,7 @@
     }
     for (const route of matches) {
       const row=document.createElement('div'); row.className='segment-view-row';
-      const name=document.createElement('strong');
+      const name=document.createElement('span');
       name.textContent='SEG #'+route.id+(pinnedSegment?.key === route.key ? ' · Selected' : '');
       const button=document.createElement('button'); button.type='button'; button.textContent='View';
       button.setAttribute('aria-label','View segment '+route.id);
