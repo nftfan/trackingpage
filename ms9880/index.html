@@ -768,8 +768,8 @@
 </style>
 <style>
 .worker-main .two-tap-controls{margin:6px 0!important}
-.worker-main #btnPost{background:#16753c!important;border-color:#65c688;color:#fff}
-.worker-main #btnNee{background:#1765ad!important;border-color:#75b4f0;color:#fff}
+.worker-main #btnPost{background:#16753c;border-color:#65c688;color:#fff}
+.worker-main #btnNee{background:#1765ad;border-color:#75b4f0;color:#fff}
 .worker-main .two-tap-controls .action-label{font-size:clamp(18px,5vw,26px);font-weight:800;line-height:1.1;color:#fff}
 .worker-main .two-tap-controls .action-symbol{font-size:1em}
 .worker-main .two-tap-controls .btn-count{font-size:20px;line-height:1.15;color:#fff}
@@ -868,14 +868,13 @@
 .round-capsules [data-state="active"]{outline:2px solid #ffc481;outline-offset:-2px}
 .round-capsules [data-state="won"]{background:#176c3b}
 .round-capsules [data-state="lost"]{background:#a33138}
-#roundBar{display:block;width:100%;height:7px;appearance:none;border:0;border-radius:4px;overflow:hidden;background:#403d38;color:#ffc481}
-#roundBar::-webkit-progress-bar{background:#403d38}
-#roundBar::-webkit-progress-value{background:#ffc481}
-#roundBar::-moz-progress-bar{background:#ffc481}
-.saved-dot-count{font:800 14px/20px system-ui;padding:1px 5px;border-radius:12px;box-shadow:0 0 9px #67ed9d;animation:round-icon-rise 820ms ease-out both}
+#roundBar{display:grid;grid-template-columns:repeat(25,minmax(0,1fr));gap:2px}
+#roundBar span{box-sizing:border-box;height:6px;border:1px solid #827f77;border-radius:1px}
+#roundBar span.filled{background:#45bf76;border-color:#45bf76}
+.saved-dot-count{font:800 14px/20px system-ui;padding:1px 5px;border-radius:12px;box-shadow:0 0 9px #67ed9d;animation:round-icon-rise 820ms ease-out both!important}
 .saved-dot-count.smash{box-shadow:0 0 9px #75baff}
 @keyframes round-icon-rise{0%{opacity:0;transform:scale(.75)}15%{opacity:1}100%{opacity:0;transform:translate(var(--drift),-26px)}}
-@media(prefers-reduced-motion:reduce){.saved-dot-count{animation:none}}
+@media(prefers-reduced-motion:reduce){.saved-dot-count{animation:none!important}}
 </style>
 </head>
 <body>
@@ -917,7 +916,7 @@
 <section class="round-panel" aria-label="Flyer rounds">
 <div class="round-heading"><strong id="roundTitle">Round 1 of 10</strong><span id="roundDetail">0 / 100 · 18:00 left</span></div>
 <div class="round-capsules" id="roundCapsules"></div>
-<progress id="roundBar" max="100" value="0" aria-label="Flyers delivered this round"></progress>
+<div id="roundBar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Flyers delivered this round"></div>
 </section>
 <div aria-label="Shift progress" class="shift-metrics" role="group">
 <div class="flyer-progress" data-pace="idle" id="livePacePanel">
@@ -2415,6 +2414,13 @@
   const roundCount = 10;
   const roundSize = CHALLENGE_TARGET_POSTS / roundCount;
   const roundLimit = CHALLENGE_MS / roundCount;
+  const roundBar = document.getElementById('roundBar');
+  const roundBlocks = Array.from({length:roundSize}, () => {
+    const block = document.createElement('span');
+    block.setAttribute('aria-hidden','true');
+    roundBar.append(block);
+    return block;
+  });
   const capsules = Array.from({length:roundCount}, (_, index) => {
     const capsule = document.createElement('span');
     document.getElementById('roundCapsules').append(capsule);
@@ -2447,7 +2453,8 @@
     const clock = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
     document.getElementById('roundTitle').textContent = complete ? 'Rounds complete' : 'Round ' + (current + 1) + ' of ' + roundCount;
     document.getElementById('roundDetail').textContent = complete ? wins + ' won · ' + (roundCount - wins) + ' lost' : count + ' / ' + roundSize + ' · ' + (remaining < 0 ? 'Time expired' : clock + ' left');
-    document.getElementById('roundBar').value = count;
+    roundBlocks.forEach((block, index) => block.classList.toggle('filled', index < count));
+    roundBar.setAttribute('aria-valuenow', String(count));
   }
   renderRounds([]);
   function updateSessionDisplay(allDots) {
@@ -2761,11 +2768,6 @@
       count.textContent = isDelivery ? '✉ ' + delivered : '×';
       const drift = [0,-19,19,-34,34][feedbackIndex++ % 5];
       count.style.setProperty('--drift', drift + 'px');
-      const button = isDelivery ? btnPost : btnNee;
-      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        const glow = isDelivery ? '#69f39d' : '#79beff';
-        button.animate([{boxShadow:'inset 0 0 20px ' + glow}, {boxShadow:'inset 0 0 0 transparent'}], {duration:360});
-      }
       element.append(count);
       const marker = new maplibregl.Marker({element,anchor:'bottom',offset:[0,-4]})
         .setLngLat([dot.lng,dot.lat]).addTo(map);
@@ -3756,8 +3758,23 @@
   });
 
   let waitingForPostLocation = false;
+  const tapAnimations = new WeakMap();
+  function flashAction(color) {
+    const button = color === 'green' ? btnPost : btnNee;
+    const from = getComputedStyle(button).backgroundColor;
+    tapAnimations.get(button)?.cancel();
+    const resting = getComputedStyle(button).backgroundColor;
+    const pressed = color === 'green' ? '#da741b' : '#cc313e';
+    const animation = button.animate([
+      {backgroundColor:from, offset:0},
+      {backgroundColor:pressed, offset:0.18},
+      {backgroundColor:resting, offset:1}
+    ], {duration:360, easing:'ease-out'});
+    tapAnimations.set(button, animation);
+  }
   async function postDot(color){
     if(workerShiftEnded()||!currentUserId||!currentWorkerName)return;
+    flashAction(color);
     if(!firebaseConnected){showToast('Offline — dot not recorded');return;}
     prepareDotAudio();
     if(color==='red') flashSmashTap();
