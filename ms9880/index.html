@@ -890,6 +890,7 @@
 </button>
 <span hidden="" id="countRight">0</span>
 </div>
+<div id="dotSaveStatus" role="status" aria-live="polite" hidden style="font-size:11px;color:#b8c5d0;text-align:center;padding:2px 0"></div>
 <section class="round-panel" aria-label="Flyer rounds">
 <div class="round-heading"><strong id="roundTitle">Round 1 of 10</strong><span id="roundDetail">0 / 100 · 18:00 left</span></div>
 <div class="round-capsules" id="roundCapsules"></div>
@@ -1136,7 +1137,7 @@
 </script>
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-app.js";
-  import { getDatabase, ref, push, query, orderByChild, startAt, limitToLast, serverTimestamp, onValue, set, update, get, off, remove, runTransaction } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-database.js";
+  import { getDatabase, ref, push, query, orderByChild, startAt, limitToLast, serverTimestamp, onValue, onChildAdded, onChildChanged, onChildRemoved, set, update, get, off, remove, runTransaction } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-database.js";
 
 
   const safeStorage={getItem(key){try{return window.localStorage.getItem(key);}catch{return null;}},setItem(key,value){try{window.localStorage.setItem(key,value);}catch{}},removeItem(key){try{window.localStorage.removeItem(key);}catch{}}};
@@ -1594,6 +1595,7 @@
 
 
     // After style is ready, load Firebase data
+    rebuildMapLayer(globalAllDots);
     restorePinnedSegment();
     loadSegments();
   });
@@ -2353,16 +2355,7 @@
   }
   renderRounds([]);
   function updateSessionDisplay(allDots) {
-    const counts = {green:0, red:0};
-    if (currentWorkerName) {
-      const worker = currentWorkerName.toLowerCase();
-      for (const dot of allDots || []) {
-        if ((dot.workerName || '').toLowerCase() === worker && Object.hasOwn(counts, dot.color)) counts[dot.color]++;
-      }
-    }
-    countRight.textContent = counts.green;
-    countLeft.textContent = counts.red;
-    setDeliveredCount(counts.green);
+    renderTapCounts(allDots);
     const worker = (currentWorkerName || '').toLowerCase();
     const actions = worker ? (allDots || []).filter(d => (d.workerName || '').toLowerCase() === worker && (d.color === 'green' || d.color === 'red')).sort((a,b) => Number(a.timestamp)-Number(b.timestamp)) : [];
     actionColors = actions.map(dot => dot.color);
@@ -2633,104 +2626,159 @@
   let firebaseConnected=false;
   onValue(ref(db,'.info/connected'),snap=>{firebaseConnected=snap.val()===true;});
   // ── Posts listener ────────────────────────────────────────────────────────
-  const savedDotFeedback = new Set();
+  // Pending writes are keyed by their Firebase push ID, so a local tap and
+  // Firebase's optimistic child event are never counted twice.
+  const pendingDotWrites = new Map();
   const activeDotFeedback = new Set();
+  const pendingMapMarkers = new Map();
   let feedbackIndex = 0;
-  function renderSavedDotFeedback(dots){
-    if (!savedDotFeedback.size) return;
-    let delivered = 0;
-    const worker = (currentWorkerName || '').toLowerCase();
-    for (const dot of dots) {
-      if ((dot.workerName || '').toLowerCase() !== worker) continue;
-      if (dot.color === 'green') delivered++;
-      if (!savedDotFeedback.delete(dot.dotId)) continue;
-
-      const element = document.createElement('div');
-      element.className = 'saved-dot-marker';
-      element.setAttribute('aria-hidden','true');
-      const count = document.createElement('span');
-      count.className = dot.color === 'green' ? 'saved-dot-count' : 'saved-dot-count smash';
-      const isDelivery = dot.color === 'green';
-      count.textContent = isDelivery ? '✉ ' + delivered : '×';
-      const drift = [0,-19,19,-34,34][feedbackIndex++ % 5];
-      count.style.setProperty('--drift', drift + 'px');
-      element.append(count);
-      const marker = new maplibregl.Marker({element,anchor:'bottom',offset:[0,-4]})
-        .setLngLat([dot.lng,dot.lat]).addTo(map);
-      activeDotFeedback.add(marker);
-      setTimeout(() => {
-        marker.remove();
-        activeDotFeedback.delete(marker);
-      }, 820);
+  let tapCountSource = null, tapCountWorker = null;
+  let tapCountBase = {green:0,red:0}, tapCountIds = new Set();
+  let postsReady = false, waitingForPostLocation = false;
+  let flushPosts = null;
+  function paintDotSaveStatus(){
+    const el = document.getElementById('dotSaveStatus');
+    let waiting = 0;
+    for (const p of pendingDotWrites.values()) {
+      if (p.campaign === currentUserId && p.dot.workerName === currentWorkerName && !p.acked) waiting++;
     }
+    el.textContent = waitingForPostLocation ? 'Getting GPS location…' : waiting ? 'Saving ' + waiting + ' dot' + (waiting === 1 ? '' : 's') + '…' : '';
+    el.hidden = !el.textContent;
+  }
+  function renderTapCounts(dots = globalAllDots){
+    const worker = (currentWorkerName || '').toLowerCase();
+    const identity = (currentUserId || '') + ':' + worker;
+    if (tapCountSource !== dots || tapCountWorker !== identity){
+      tapCountSource = dots; tapCountWorker = identity;
+      tapCountBase = {green:0,red:0}; tapCountIds = new Set();
+      if(worker) for(const dot of dots){
+        if ((dot.workerName || '').toLowerCase() !== worker || !Object.hasOwn(tapCountBase,dot.color)) continue;
+        tapCountBase[dot.color]++;
+        if (dot.dotSource === 'normal') tapCountIds.add(dot.dotId);
+      }
+    }
+    const counts = {...tapCountBase};
+    if(worker) for(const [key,p] of pendingDotWrites){
+      if(p.campaign === currentUserId && p.dot.workerName.toLowerCase() === worker && !tapCountIds.has(key)) counts[p.dot.color]++;
+    }
+    countRight.textContent = counts.green;
+    countLeft.textContent = counts.red;
+    setDeliveredCount(counts.green);
+    return counts;
+  }
+  function showTapFeedback(dot,delivered){
+    const element = document.createElement('div');
+    element.className = 'saved-dot-marker';
+    element.setAttribute('aria-hidden','true');
+    const count = document.createElement('span');
+    count.className = dot.color === 'green' ? 'saved-dot-count' : 'saved-dot-count smash';
+    count.textContent = dot.color === 'green' ? '✉ ' + delivered : '×';
+    const drift = [0,-19,19,-34,34][feedbackIndex++ % 5];
+    count.style.setProperty('--drift', drift + 'px');
+    element.append(count);
+    const marker = new maplibregl.Marker({element,anchor:'bottom',offset:[0,-4]})
+      .setLngLat([dot.lng,dot.lat]).addTo(map);
+    activeDotFeedback.add(marker);
+    setTimeout(() => {
+      marker.remove();
+      activeDotFeedback.delete(marker);
+    }, 820);
+  }
+  function showPendingMapDot(key,dot){
+    const el = document.createElement('div');
+    el.style.cssText = 'width:8px;height:8px;border-radius:50%;pointer-events:none;background:' + colorForDot(dot.color).fill;
+    el.setAttribute('aria-hidden','true');
+    pendingMapMarkers.set(key,new maplibregl.Marker({element:el}).setLngLat([dot.lng,dot.lat]).addTo(map));
+  }
+  function removePendingMapDot(key){
+    pendingMapMarkers.get(key)?.remove();
+    pendingMapMarkers.delete(key);
   }
   function attachMyPostsListener(id) {
-    savedDotFeedback.clear();
     activeDotFeedback.forEach(marker => marker.remove());
     activeDotFeedback.clear();
+    pendingMapMarkers.forEach(marker => marker.remove());
+    pendingMapMarkers.clear();
     if (typeof myPostsUnsub==='function'){myPostsUnsub();myPostsUnsub=null;}
-    let normalDots=[], clickDots=[];
-    let normalReady=false,clicksReady=false;
+    postsReady = false;
+    const normalDots = new Map(), clickDots = new Map();
+    let normalReady=false,clicksReady=false,refreshTimer,active=true;
     renderMistakes([]);
     const combine=()=>{
-      if(normalReady && clicksReady){hideLoader();document.getElementById("startupNotice").hidden=true;}
-      const allDots = [...normalDots, ...clickDots].sort((a,b) => a.timestamp - b.timestamp);
+      if (!active || currentUserId !== id || !normalReady || !clicksReady) return;
+      postsReady=true;
+      hideLoader();document.getElementById("startupNotice").hidden=true;
+      const allDots = [...normalDots.values(), ...clickDots.values()].sort((a,b) => a.timestamp - b.timestamp);
       globalAllDots=allDots;
-      if (normalReady && clicksReady) renderSavedDotFeedback(allDots);
-      syncLiveHistory();
-      if(historyIndex===-1&&globalAllDots.length>0)historyIndex=globalAllDots.length-1;
-      let teamDots=0, teamPosts=0;
-      allDots.forEach(d=>{teamDots++;if(d.color==='green')teamPosts++;});
-      rebuildMapLayer(allDots);
+      let teamPosts=0;
+      for(const d of allDots) if(d.color==='green') teamPosts++;
+      // Acknowledge local overlays only when their identical push ID is present.
+      for(const [key,p] of pendingDotWrites){
+        if(p.campaign === id && normalDots.has(key) && p.acked) pendingDotWrites.delete(key);
+      }
       updateSessionDisplay(allDots);
+      paintDotSaveStatus();
+      rebuildMapLayer(allDots);
+      for(const key of pendingMapMarkers.keys()) if(normalDots.has(key)) removePendingMapDot(key);
+      syncLiveHistory();
+      if(historyIndex===-1&&allDots.length>0)historyIndex=allDots.length-1;
       syncChallengeFromDots(allDots);
-      updateCampaignProgress(teamDots,teamPosts);
+      updateCampaignProgress(allDots.length,teamPosts);
       populateShiftSelect(allDots);
-      if(normalReady && clicksReady)renderMistakes(allDots);
+      renderMistakes(allDots);
     };
-    const nRef=query(ref(db,`userPosts/${id}`),orderByChild('timestamp'));
-    const oRef=query(ref(db,`userPostClicks/${id}`),orderByChild('timestamp'));
-    let pendingNormal, pendingClicks, refreshTimer;
-    function readDots(snapshot) {
-      const dots = [];
-      snapshot.forEach(child => {
-        const dot = child.val();
-        const color = actionColor(dot?.color);
-        if (color && typeof dot.lat === 'number') dots.push({...dot,color,dotId:child.key});
-      });
-      return dots;
+    function flush(){
+      clearTimeout(refreshTimer);refreshTimer=undefined;
+      combine();
     }
+    flushPosts=flush;
     function scheduleRefresh() {
-      if (refreshTimer !== undefined) return;
-      refreshTimer = setTimeout(() => {
-        refreshTimer = undefined;
-        if (currentUserId !== id) return;
-        if (pendingNormal) {
-          normalDots = readDots(pendingNormal);
-          normalReady = true;
-          pendingNormal = null;
-        }
-        if (pendingClicks) {
-          clickDots = readDots(pendingClicks);
-          clicksReady = true;
-          pendingClicks = null;
-        }
-        combine();
-      }, 32);
+      if(!active || !normalReady || !clicksReady || refreshTimer !== undefined) return;
+      // Fixed batching window, not a trailing debounce: continuous taps
+      // cannot postpone map, pace, and campaign refreshes indefinitely.
+      refreshTimer=setTimeout(flush,450);
     }
-    const loadFailed = error => { if(currentUserId!==id)return; console.error(error); hideLoader(); showStartupNotice("Campaign dots could not load. Check your connection and re-enter your FF ID."); };
-    const stopNormal = onValue(nRef, snapshot => {
-      pendingNormal = snapshot;
+    function applyChild(store,source,child){
+      if(!active)return;
+      const dot=child.val(),color=actionColor(dot?.color);
+      if(color && typeof dot.lat === 'number' && typeof dot.lng === 'number'){
+        store.set(child.key,{...dot,color,dotId:child.key,dotSource:source});
+      }else store.delete(child.key);
       scheduleRefresh();
-    }, loadFailed);
-    const stopClicks = onValue(oRef, snapshot => {
-      pendingClicks = snapshot;
-      scheduleRefresh();
-    }, loadFailed);
+    }
+    const loadFailed = error => {
+      if(!active||currentUserId!==id)return;
+      console.error(error);hideLoader();showStartupNotice("Campaign dots could not load. Check your connection and re-enter your FF ID.");
+    };
+    function listen(path,store,source,ready){
+      const q=query(ref(db,path),orderByChild('timestamp'));
+      const read=child=>applyChild(store,source,child);
+      return [
+        onChildAdded(q,read,loadFailed),
+        onChildChanged(q,read,loadFailed),
+        onChildRemoved(q,child=>{if(active){store.delete(child.key);scheduleRefresh();}},loadFailed),
+        onValue(q,snapshot=>{
+          if(!active)return;
+          // Seed once from the complete initial snapshot. Subsequent changes
+          // arrive as individual child events instead of full campaign snapshots.
+          store.clear();snapshot.forEach(read);ready();
+          if(normalReady && clicksReady) flush();
+        },loadFailed,{onlyOnce:true})
+      ];
+    }
+    const stops=[
+      ...listen(`userPosts/${id}`,normalDots,'normal',()=>{normalReady=true;}),
+      ...listen(`userPostClicks/${id}`,clickDots,'legacy',()=>{clicksReady=true;})
+    ];
     myPostsUnsub = () => {
-      stopNormal();
-      stopClicks();
+      active=false;postsReady=false;
+      stops.forEach(stop=>stop());
       clearTimeout(refreshTimer);
+      if(flushPosts===flush)flushPosts=null;
+      pendingMapMarkers.forEach(marker=>marker.remove());
+      pendingMapMarkers.clear();
+      activeDotFeedback.forEach(marker=>marker.remove());
+      activeDotFeedback.clear();
     };
   }
 
@@ -2864,6 +2912,7 @@
     syncPostButtons();
     syncProofReminder();
     updateSessionDisplay(globalAllDots);
+    paintDotSaveStatus();
     renderCurrentShiftMistakes();
    
     const running=!!currentWorkerName&&!workerShiftEnded();
@@ -2953,6 +3002,7 @@
   async function endConfirmedShift(){
     if(endingShift||!currentUserId||!currentWorkerName||workerShiftEnded())return;
     endingShift=true;
+    flushPosts?.();
     const button=document.getElementById('endWorkerShift');button.disabled=true;btnStartWorker.disabled=true;
     const safe=currentWorkerName.toLowerCase().replace(/[^a-z0-9]/g,'');
     try{
@@ -3290,8 +3340,8 @@
     return new Intl.NumberFormat('en-IE',{style:'currency',currency:'EUR'}).format(Math.round(mills / 10) / 100);
   }
   function refreshShiftPayViews(){
-    renderShiftPickerList();
-    renderSalaries();
+    if(!document.getElementById('shiftPickerList').hidden)renderShiftPickerList();
+    if(!document.getElementById('salariesPanel').hidden)renderSalaries();
     if(shiftDashBackdrop.classList.contains('show') && selectedShiftIndex >= 0){
       const shift = shiftSelect._shifts?.[selectedShiftIndex];
       if(shift)openShiftDashboard(shift);
@@ -3582,13 +3632,12 @@
     prepareDotAudio();
   });
 
-  let waitingForPostLocation = false;
   const tapAnimations = new WeakMap();
   function flashAction(color) {
     const button = color === 'green' ? btnPost : btnNee;
-    const from = getComputedStyle(button).backgroundColor;
     tapAnimations.get(button)?.cancel();
-    const resting = getComputedStyle(button).backgroundColor;
+    const resting = color === 'green' ? '#16753c' : '#1765ad';
+    const from = resting;
     const pressed = color === 'green' ? '#da741b' : '#cc313e';
     const animation = button.animate([
       {backgroundColor:from, offset:0},
@@ -3598,32 +3647,62 @@
     tapAnimations.set(button, animation);
   }
   async function postDot(color){
-    if(workerShiftEnded()||!currentUserId||!currentWorkerName)return;
+    if(workerShiftEnded()||!currentUserId||!currentWorkerName||endingShift)return;
     flashAction(color);
     if(!firebaseConnected){showToast('Offline — dot not recorded');return;}
+    if(!postsReady){showToast('Loading campaign — tap again when ready');return;}
     prepareDotAudio();
-    if(color==='red') flashSmashTap();
     const campaign=currentUserId,worker=currentWorkerName;
     if (!currentLatLng || Date.now() - lastFixTime > 30000) {
-      if (waitingForPostLocation) return;
+      if (waitingForPostLocation){showToast('Waiting for GPS — tap again when ready');return;}
       waitingForPostLocation = true;
-      showToast('Getting your location…');
+      paintDotSaveStatus();
       try {
         if (!await goToCurrentLocation()) return;
       } finally {
         waitingForPostLocation = false;
+        paintDotSaveStatus();
       }
     }
-    if(campaign!==currentUserId||worker!==currentWorkerName||workerShiftEnded()||!firebaseConnected)return;
+    if(campaign!==currentUserId||worker!==currentWorkerName||workerShiftEnded()||endingShift||!firebaseConnected){
+      showToast('Shift or connection changed — dot not recorded');return;
+    }
+    if(!currentLatLng || Date.now()-lastFixTime>30000){showToast('GPS location is stale — tap again');return;}
     const now=Date.now(),key=push(ref(db,`userPosts/${campaign}`)).key;
     const dot={lat:roundCoord(currentLatLng[0]),lng:roundCoord(currentLatLng[1]),color,timestamp:now,workerName:worker,inputMode:'green-red-v1'};
-    try{await update(ref(db),{[`userPosts/${campaign}/${key}`]:dot,[`users/${campaign}/lastPostAt`]:now});}
-    catch(e){showToast('Dot not saved — retry');return;}
-    playSavedDotSound(color);
-    if (campaign === currentUserId && worker === currentWorkerName) {
-      savedDotFeedback.add(key);
-      renderSavedDotFeedback(globalAllDots);
+    const pending={campaign,dot,acked:false};
+    pendingDotWrites.set(key,pending);
+    // Immediate local feedback. The pending status remains visible until
+    // Firebase confirms this exact write; rejected writes are rolled back.
+    const counts=renderTapCounts();
+    paintDotSaveStatus();
+    if(color==='red')flashSmashTap();
+    if(dotAudio?.state==='running')playSavedDotSound(color);
+    else if(dotAudio)dotAudio.resume().then(()=>playSavedDotSound(color)).catch(()=>{});
+    try{
+      showPendingMapDot(key,dot);
+      showTapFeedback(dot,counts.green);
+    }catch(error){console.warn('Tap map feedback unavailable',error);}
+    try{
+      await update(ref(db),{[`userPosts/${campaign}/${key}`]:dot,[`users/${campaign}/lastPostAt`]:now});
+    }catch(error){
+      pendingDotWrites.delete(key);
+      removePendingMapDot(key);
+      if(campaign===currentUserId){
+        // Firebase emits a child removal when an optimistic write is rejected.
+        // Flush that rollback, and also exclude any cached copy immediately.
+        globalAllDots=globalAllDots.filter(d=>!(d.dotSource==='normal' && d.dotId===key));
+        renderTapCounts();
+        paintDotSaveStatus();
+        flushPosts?.();
+        showToast('Dot not saved — retry');
+      }
+      console.error('Dot write rejected',error);
+      return;
     }
+    pending.acked=true;
+    if(campaign!==currentUserId || globalAllDots.some(d=>d.dotSource==='normal' && d.dotId===key))pendingDotWrites.delete(key);
+    paintDotSaveStatus();
   }
   function recordPostClick(){
     clearTimeout(smashBurstTimer);
@@ -3651,6 +3730,7 @@
   const reportEl=id=>document.getElementById(id);
   let reportSnapshot=null;
   function getReportData(){
+    flushPosts?.();
     if(!currentUserId||!currentWorkerName)return {error:'Start or select your own worker shift first.'};
     if(shiftSalaryState!=='ready'||shiftSalaryCents===null)return {error:'Shift salary is not available. Please try again after it has loaded.'};
     const title=currentWorkerName;
