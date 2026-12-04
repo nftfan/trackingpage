@@ -1,0 +1,68 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>LeuvenFlyers · Seg map</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+body{margin:0;height:100vh;height:100dvh;display:flex;flex-direction:column;font:15px system-ui;color:#152841}#map{flex:none;height:70vh;height:70dvh;max-height:calc(100dvh - 125px)}footer{padding:10px 14px max(14px,env(safe-area-inset-bottom));box-shadow:0 -2px 15px #1232;z-index:9999;background:white}form{display:flex;gap:8px;max-width:600px;margin:auto}input,button{font:600 16px system-ui;padding:12px;border:1px solid #ccd6df;border-radius:12px;background:white;color:inherit}input{min-width:0;flex:1}button:first-of-type{background:#134ecc;color:white;padding-inline:22px}output{display:block;max-width:600px;margin:0 auto 9px;font-size:13px} .km{background:#172945;color:white;border:2px solid white;border-radius:50%;text-align:center;font:bold 13px/24px system-ui;box-shadow:0 1px 5px #0005}.leaflet-popup button{display:block;width:100%;margin:4px}
+</style>
+<div id="map" aria-label="Segment map"></div><footer><output id="status">Loading segments…</output><form><input aria-label="Segment number" placeholder="Enter seg number" inputmode="numeric" required pattern="[0-9]+"><button>View</button><button type="button" id="clear">Clear</button></form></footer>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const $=s=>document.querySelector(s),say=t=>$('#status').textContent=t,input=$('input')
+if(!window.L)say('Map unavailable. Check your connection and reload.')
+const map=L.map('map',{preferCanvas:true}).setView([50.88,4.7],12)
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',maxZoom:19}).addTo(map)
+map.createPane('ends').style.zIndex=630
+const routes=new Map,ends=new Map,shown=new Map,layer=L.layerGroup().addTo(map),bounds=L.latLngBounds([])
+function marks(p){
+ let total=0,n=1
+ for(let i=1;i<p.length;i++){
+ const a=p[i-1],b=p[i],d=a.distanceTo(b)
+ while(d && n*500<=total+d){
+ const f=(n*500-total)/d
+ L.marker([a.lat+f*(b.lat-a.lat),a.lng+f*(b.lng-a.lng)],{icon:L.divIcon({className:'km',html:String(n),iconSize:[24,24]}),title:n/2+' km'}).bindPopup(n/2+' km').addTo(layer)
+ n++
+ }
+ total+=d
+ }
+ return total
+}
+function show(id){
+ const p=routes.get(id)
+ if(!p)return say(routes.size?'Seg '+id+' was not found.':'Segments unavailable or still loading.')
+ map.closePopup()
+ if(!shown.has(id)){
+ const color=['#1854dd','#9128bb','#ce5800','#007c85'][shown.size%4]
+ L.polyline(p,{color:'white',weight:9,interactive:false}).addTo(layer)
+ const line=L.polyline(p,{color,weight:5}).addTo(layer).bindTooltip('Seg '+id)
+ shown.set(id,{line,length:marks(p)})
+ }
+ const r=shown.get(id)
+ map.fitBounds(r.line.getBounds(),{padding:[36,36],maxZoom:18})
+ say('Seg '+id+' · '+(r.length/1000).toFixed(2)+' km · '+shown.size+' selected · Marks every 500 m')
+ input.blur();input.value=''
+}
+$('form').onsubmit=e=>{e.preventDefault();show(Number(input.value))}
+function overview(){if(bounds.isValid()){map.fitBounds(bounds,{padding:[24,24],maxZoom:16});say(routes.size+' segs · 🟢 Start   🔴 End · Tap either dot')}}
+$('#clear').onclick=()=>{map.closePopup();layer.clearLayers();shown.clear();input.value='';overview()}
+function tap(e){
+ const hits=new Map
+ for(const v of ends.values())if(map.latLngToContainerPoint(v.p).distanceTo(e.containerPoint)<=13)for(const id of v.ids)hits.set(id,true)
+ if(hits.size===1)return show(hits.keys().next().value)
+ const box=document.createElement('div');box.style='max-height:180px;overflow:auto'
+ for(const id of hits.keys()){const b=document.createElement('button');b.textContent='Seg '+id;b.onclick=()=>show(id);box.append(b)}
+ L.popup().setLatLng(e.latlng).setContent(box).openOn(map)
+}
+fetch('https://leuvenflyers-23584-default-rtdb.firebaseio.com/segments.json').then(r=>{if(!r.ok)throw Error();return r.json()}).then(data=>{
+ Object.keys(data||{}).sort((a,b)=>{const rank=k=>/^-?\d+$/.test(k)&&+k>=-2147483648&&+k<=2147483647?+k:Infinity;return rank(a)-rank(b)||(rank(a)<Infinity?a.length-b.length:a<b?-1:a>b?1:0)}).forEach((key,i)=>{
+ const raw=data[key],id=i+1;if(!raw)return
+ const p=Object.keys(raw).filter(k=>Number.isFinite(+k)).sort((a,b)=>a-b).map(k=>[parseFloat(raw[k]?.lat),parseFloat(raw[k]?.lng)])
+ if(p.length<2||!p.every(([a,b])=>Math.abs(a)<=90&&Math.abs(b)<=180))return
+ routes.set(id,p.map(x=>L.latLng(x)))
+ ;[p[0],p.at(-1)].forEach((x,j)=>{
+ const k=x.join();if(!ends.has(k))ends.set(k,{p:L.latLng(x),ids:new Set,colors:new Set})
+ const v=ends.get(k);v.ids.add(id);v.colors.add(j);bounds.extend(x)
+ })
+ })
+ for(const v of ends.values())for(const j of [...v.colors].sort())L.circleMarker(v.p,{pane:'ends',radius:v.colors.size===2?(j?5:11):8,color:'white',weight:2,fillOpacity:1,fillColor:j?'#e32b37':'#00a451',bubblingMouseEvents:false}).on('click',tap).addTo(map)
+ if(routes.size)overview();else say('No segments available.')
+}).catch(()=>say('Could not load segments. Check access and reload.'))
+</script></html>
