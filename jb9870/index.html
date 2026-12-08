@@ -120,6 +120,8 @@
     /* Selected-segment distance milestones — restored every 0.5 km. */
     .ml-dist-marker{width:18px;height:18px;background:#977cae;border:2px solid #fff;border-radius:50% 50% 50% 0;transform:rotate(-45deg);display:flex;align-items:center;justify-content:center;pointer-events:none;}
     .ml-dist-text{transform:rotate(45deg);font-family:Menlo,Monaco,Consolas,monospace;font-size:9px;font-weight:800;color:#fff;line-height:1;}
+    .ml-segment-arrow{width:16px;height:16px;pointer-events:none;}
+    .ml-segment-arrow svg{display:block;width:100%;height:100%;}
     /* Segment start/end square markers — intentionally compact to reduce accidental taps. */
     .ml-seg-sq{
       width:26px;height:26px;
@@ -1528,13 +1530,13 @@
     renderCampaignHexagons();
 
 
-    // Segments — thin purple line (hidden at load; shown only on selection)
+    // Segments — 3px purple line (hidden at load; shown only on selection)
     map.addSource('segments', { type: 'geojson', data: fc() });
     map.addLayer({
       id: 'segments-line', type: 'line', source: 'segments',
       paint: {
         'line-color': '#a58dbf',
-        'line-width': 1.5,
+        'line-width': 3,
         'line-opacity': 0.85
       },
       layout: { 'line-cap': 'round', 'line-join': 'round' }
@@ -1548,6 +1550,9 @@
       paint: { 'line-color': '#71a895', 'line-width': 1.5, 'line-opacity': 0.7 }
     });
 
+
+    // Keep the selected route above the dot trails, but below the dots.
+    map.moveLayer('segments-line');
 
     // Dots
     map.addSource('dots', { type: 'geojson', data: fc() });
@@ -1763,6 +1768,23 @@
     // Restore segment milestones every 0.5 km.
     // Marker 1 = 0.5 km, marker 2 = 1.0 km, marker 3 = 1.5 km, etc.
     const totalLen = pathLengthKm(s.coords);
+    // Direction arrows every 125m, offset 62.5m to avoid the 500m milestone pins.
+    // A short segment gets one arrow at its midpoint.
+    const arrowSpacingKm = 0.125;
+    for (let d = Math.min(arrowSpacingKm / 2, totalLen / 2); d > 0 && d < totalLen; d += arrowSpacingKm) {
+      const p = getPointAtDistance(s.coords, d);
+      const a = getPointAtDistance(s.coords, Math.max(d - 0.005, d / 2));
+      const b = getPointAtDistance(s.coords, Math.min(d + 0.005, (d + totalLen) / 2));
+      if (!p || !a || !b || (a.lat === b.lat && a.lng === b.lng)) continue;
+      const bearing = Math.atan2((b.lng - a.lng) * Math.cos(p.lat * Math.PI / 180), b.lat - a.lat) * 180 / Math.PI;
+      const el = document.createElement('div');
+      el.className = 'ml-segment-arrow';
+      el.setAttribute('aria-hidden', 'true');
+      el.innerHTML = '<svg viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg"><path d="M3 11 L8 5 L13 11" fill="none" stroke="white" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 11 L8 5 L13 11" fill="none" stroke="#79529a" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+      const marker = new maplibregl.Marker({element: el, anchor: 'center', rotation: bearing, rotationAlignment: 'map', pitchAlignment: 'map'})
+        .setLngLat([p.lng, p.lat]).addTo(map);
+      distMarkers.push(marker);
+    }
     let milestoneDistance = 0.5, milestoneIndex = 1;
     while (milestoneDistance < totalLen) {
       const pt = getPointAtDistance(s.coords, milestoneDistance);
