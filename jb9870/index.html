@@ -850,6 +850,9 @@
 .worker-map-flag[hidden]{display:none!important;}
 .worker-map-flag span{display:block;padding:2px 5px;background:#714594;color:white;border-radius:2px;font:700 10px/12px system-ui,sans-serif;}
 .worker-map-flag small{font-size:8px;font-weight:500;}
+.worker-map-flag.latest{border-color:#eab308;z-index:6;}
+.worker-map-flag.latest span{background:#facc15;color:#211b00;border:1px solid #a16207;}
+.worker-map-flag.latest small{font-weight:700;}
 #workerBackdrop{position:fixed;inset:0;margin:auto;width:min(380px,calc(100% - 24px));max-height:90dvh;overflow:auto;padding:16px;border:1px solid #498dd0;border-radius:12px;background:#1d1d1b;color:white;}
 #workerBackdrop::backdrop{background:#000b;}
 #workerModalTitle{font-size:17px;}
@@ -1424,27 +1427,36 @@
       el.hidden = name !== null && el.dataset.shift !== name;
     }
   }
-  function addWorkerFlag(dot, name, end){
+  function addWorkerFlag(dot, name, end, latest = false){
     const flag = document.createElement('div');
-    flag.className = 'worker-map-flag';
+    flag.className = 'worker-map-flag' + (latest ? ' latest' : '');
     flag.dataset.shift = name;
     flag.hidden = flagShiftFilter !== null && flagShiftFilter !== name;
     const label = document.createElement('span');
     label.textContent = name + ' ';
     const kind = document.createElement('small');
-    kind.textContent = end ? 'End' : 'Start';
+    kind.textContent = latest ? (end ? 'End' : 'Latest') + ' · ' + formatLocalTime(Number(dot.timestamp)) : end ? 'End' : 'Start';
     label.append(kind);
     flag.append(label);
-    const marker = new maplibregl.Marker({element:flag,anchor:end?'bottom-right':'bottom-left'})
+    const marker = new maplibregl.Marker({element:flag,anchor:(end||latest)?'bottom-right':'bottom-left'})
       .setLngLat([dot.lng,dot.lat]).addTo(map);
     dotMarkers.push(marker);
+    return kind;
   }
   function showWorkerFlags(name, first, last){
     addWorkerFlag(first,name,false);
     const lastTap = Number(last.timestamp);
     if (!Number.isFinite(lastTap) || lastTap <= 0) return;
     const delay = lastTap + 3600000 - Date.now();
-    if (delay <= 0) addWorkerFlag(last,name,true);
+    // Only the most recent recorded click after the start gets a yellow flag.
+    // Rebuilding from Firebase moves it to the next click for this worker.
+    if (last !== first && lastTap >= Number(first.timestamp)) {
+      const kind = addWorkerFlag(last,name,delay <= 0,true);
+      // Retain the yellow last-known location when the shift becomes inactive.
+      if (delay > 0) endFlagTimers.push(setTimeout(() => {
+        kind.textContent = 'End · ' + formatLocalTime(lastTap);
+      }, delay));
+    } else if (delay <= 0) addWorkerFlag(last,name,true);
     else endFlagTimers.push(setTimeout(() => addWorkerFlag(last,name,true), delay));
   }
   let shiftViewActive = false;
