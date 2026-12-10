@@ -104,6 +104,7 @@ html.short-viewport #editor textarea{height:40px;min-height:40px}
 #new-tag .tag-colors .color-inline{flex-wrap:wrap;gap:4px}
 #new-tag .tag-colors .color-code{font-size:10px}
 #code-color-preview{background:var(--code-color,#bb86fc)}
+td.selected-day:not([aria-current="date"]){box-shadow:inset 0 0 0 2px #d98bff;background:#260039}td.selected-day[aria-current="date"]{box-shadow:inset 0 0 0 2px #38ff78}
 </style>
 </head>
 <body>
@@ -118,7 +119,7 @@ html.short-viewport #editor textarea{height:40px;min-height:40px}
 </section>
 
 <section class="planner" aria-label="Today’s entries">
-<nav class="nav" aria-label="Month navigation"><button id="prev" aria-label="Previous month">‹</button><button id="today">Today</button><button id="next" aria-label="Next month">›</button></nav>
+<nav class="nav" aria-label="Day navigation"><button id="prev" aria-label="Previous day">‹</button><button id="today">Today</button><button id="next" aria-label="Next day">›</button></nav>
 <div class="search-tools"><button type="button" class="btn" id="search-toggle" aria-expanded="false" aria-controls="search-panel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg>Search</button><button type="button" class="btn" id="manage-tags">Manage tags</button></div>
 <div id="search-panel" hidden><div class="search-box"><input type="search" id="search" placeholder="Search notes, tags, codes, amounts…" aria-label="Search all calendar entries" autocomplete="off"><button type="button" class="btn" id="clear-search">Clear</button></div><p class="search-hint">Search across all months and years. Try a tag, a word, or a code like BB100.</p></div>
 <div class="entry-head"><h2><span id="entries-title">Today’s entries</span> <span id="count" style="font-size:12px;color:#c39ed4"></span></h2><button class="btn" id="add">+ Add</button></div><div id="entries"></div><div id="sync" class="sync" role="status">Connecting to Firebase…</div>
@@ -150,7 +151,8 @@ const mk=d=>key(monthStart(d)).slice(0,7);
 const color=c=>typeof c==="string"&&/^#[a-f0-9]{6}$/i.test(c)?c:"#bb86fc";
 const time=t=>typeof t==="string"&&/^([01]\d|2[0-3]):[0-5]\d$/.test(t)?t:"";
 const tagKey=s=>"tag_"+encodeURIComponent(s.trim().toLowerCase()).replace(/\./g,"%2E");
-let view=monthStart(new Date()),last="",entries={},tags={},codeColors={},editing=null,dbApi,root,connected=false,loaded=false,busy=false,problem="";
+let view=monthStart(new Date()),selected=key(new Date()),last="",entries={},tags={},codeColors={},editing=null,dbApi,root,connected=false,loaded=false,busy=false,problem="";
+function shiftDay(k,n){const d=new Date(k+"T12:00:00");d.setDate(d.getDate()+n);return key(d)}
 const validDate=k=>/^\d{4}-\d{2}-\d{2}$/.test(k)&&key(new Date(k+"T12:00:00"))===k;
 function dayEntries(k){const v=entries[k];return v&&typeof v==="object"?Object.entries(v).filter(([id,e])=>e&&typeof e.note==="string").map(([id,e])=>({...e,id})).sort((a,b)=>time(a.time).localeCompare(time(b.time))||(a.createdAt||0)-(b.createdAt||0)):[]}
 const normalizeCode=v=>typeof v==="string"?v.trim().toUpperCase():"";
@@ -180,19 +182,19 @@ function renderCalendar(){
  const offset=(new Date(y,m,1).getDay()+6)%7,count=new Date(y,m+1,0).getDate(),rows=Math.ceil((offset+count)/7),frag=document.createDocumentFragment();
  for(let r=0;r<rows;r++){const tr=el("tr");for(let c=0;c<7;c++){const td=el("td"),d=r*7+c-offset+1;if(d>=1&&d<=count){
  const date=new Date(y,m,d,12),k=key(date),list=dayEntries(k);
- if(k===today)td.setAttribute("aria-current","date");
+ if(k===today)td.setAttribute("aria-current","date");if(k===selected)td.classList.add("selected-day");
  const b=el("button",list.length?"marked":"");b.type="button";b.setAttribute("aria-label",dateFmt.format(date)+", "+list.length+" entries. Add entry");b.append(el("span","number",d));
  if(list.length){const dots=el("span","dots");dots.setAttribute("aria-hidden","true");for(const col of [...new Set(list.map(e=>tag(e.tagId)?.color||"#bb86fc"))].slice(0,4)){const dot=el("span","dot");dot.style.setProperty("--tag",col);dots.append(dot)}b.append(dots)}
- b.onclick=()=>openEditor(k);td.append(b)}tr.append(td)}frag.append(tr)}$("days").replaceChildren(frag);
+ b.onclick=()=>{selectDay(k);openEditor(k)};td.append(b)}tr.append(td)}frag.append(tr)}$("days").replaceChildren(frag);
 }
 function renderEntries(){
  const frag=document.createDocumentFragment(),today=key(new Date()),query=searchQuery.trim();let total=0;
- $("entries-title").textContent=query?"Search results":"Today’s entries";
- for(const k of Object.keys(entries).filter(k=>validDate(k)&&(query||k===today)).sort()){
+ $("entries-title").textContent=query?"Search results":selected===today?"Today’s entries":dateFmt.format(new Date(selected+"T12:00:00"))+" · Entries";
+ for(const k of Object.keys(entries).filter(k=>validDate(k)&&(query||k===selected)).sort()){
  const list=dayEntries(k).filter(item=>!query||matchesEntry(item,k,query,tag(item.tagId)));if(!list.length)continue;frag.append(el("div","date-label"+(k===today?" current":""),dateFmt.format(new Date(k+"T12:00:00"))+(query?" "+k.slice(0,4):"")+(k===today?" · Today":"")));
  for(const item of list){total++;const t=tag(item.tagId),b=el("button","entry");b.type="button";b.style.setProperty("--tag",t?.color||"#bb86fc");const body=el("span","entry-content");if(item.note)body.append(el("span","note",item.note));if(hasMoney(item.amountCents))body.append(el("span","amount-badge",moneyText(item.amountCents)));if(t){body.append(el("span","pill",t.name));if(t.code){const badge=el("span","code-badge",t.code);badge.style.setProperty("--code-color",t.codeColor);body.append(badge);}}const edit=el("span","edit-action");edit.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 3 5 5-12 12-6 1 1-6z"/><path d="m13 6 5 5"/></svg>';edit.append(document.createTextNode("Edit"));b.setAttribute("aria-label","Edit entry, "+dateFmt.format(new Date(k+"T12:00:00"))+(item.note?", "+item.note:"")+(hasMoney(item.amountCents)?", "+moneyText(item.amountCents):""));b.append(el("span","entry-time",time(item.time)||"Anytime"),body,edit);b.onclick=()=>openEditor(k,item);frag.append(b)}
  }
- if(!total)frag.append(el("div","empty",loaded?(query?"No matching entries. Try another word, tag or code.":"No entries today. Tap today or + Add to create one."):problem?"Saved entries unavailable.":"Loading saved entries…"));
+ if(!total)frag.append(el("div","empty",loaded?(query?"No matching entries. Try another word, tag or code.":"No entries for this day. Tap + Add to create one."):problem?"Saved entries unavailable.":"Loading saved entries…"));
  $("entries").replaceChildren(frag);$("count").textContent=total||query?String(total):"";
 }
 function render(){renderCalendar();renderEntries()}
@@ -230,7 +232,7 @@ $("form").onsubmit=async e=>{
  const updates=entryUpdates(editing.date,destination,id,record,!!editing.id);
  await dbApi.update(root,updates);
  $("editor").close();
- if(!searchQuery.trim()&&mk(view)!==destination.slice(0,7)){view=monthStart(new Date(destination+"T12:00:00"));render()}
+ if(!searchQuery.trim())selectDay(destination)
  }catch{$("error").textContent="Could not save. Check the Firebase connection or database rules."}finally{setBusy(false)}
 };
 $("delete").onclick=async()=>{if(!editing?.id||busy||!connected||!loaded||!confirm("Delete this entry?"))return;setBusy(true);try{await dbApi.remove(dbApi.child(root,"entries/"+editing.date+"/"+editing.id));$("editor").close()}catch{$("error").textContent="Could not delete the entry."}finally{setBusy(false)}};
@@ -242,9 +244,10 @@ function manageDropdown(preserve=false){const s=$("manage-select"),old=s.value,d
 $("manage-tags").onclick=()=>{$("tag-error").textContent="";manageDirty=false;manageDropdown();showCompact("tag-manager")};
 $("manage-select").onchange=()=>{$("tag-error").textContent="";manageFields()};$("manage-code").oninput=()=>{manageDirty=true;showCodeColor("manage-code-color","manage-code-hex",codeColor($("manage-code").value))};$("manage-code-color").oninput=()=>{manageDirty=true;$("manage-code-hex").textContent=$("manage-code-color").value};$("tag-cancel").onclick=()=>{if(!manageBusy)$("tag-manager").close()};$("tag-manager").addEventListener("cancel",e=>{if(manageBusy)e.preventDefault()});
 $("tag-form").onsubmit=async e=>{e.preventDefault();const id=$("manage-select").value,code=normalizeCode($("manage-code").value),chosen=color($("manage-code-color").value);if(!tag(id)||!connected||!loaded||manageBusy)return;if(!validCode(code)){$("tag-error").textContent="Use up to 24 letters, numbers, hyphens or underscores.";return}manageBusy=true;status();$("tag-error").textContent="Saving…";try{const result=await dbApi.runTransaction(dbApi.child(root,"tags/"+id),current=>current&&typeof current.name==="string"?{...current,code}:undefined);if(!result.committed)throw Error("Tag no longer exists");if(code)await dbApi.set(dbApi.child(root,"codeColors/"+codeKey(code)),chosen);manageDirty=false;$("tag-manager").close()}catch{$("tag-error").textContent="Could not save code. Check your connection."}finally{manageBusy=false;status()}};
-function move(n){view=new Date(view.getFullYear(),view.getMonth()+n,1,12);render()}
-$("prev").onclick=()=>move(-1);$("next").onclick=()=>move(1);$("today").onclick=()=>{view=monthStart(new Date());searchQuery="";$("search").value="";$("search-panel").hidden=true;$("search-toggle").setAttribute("aria-expanded","false");render()};$("add").onclick=()=>openEditor(key(new Date()));
-function tick(){const now=new Date(),midnight=new Date(now.getFullYear(),now.getMonth(),now.getDate()+1,0,0,0,0),left=Math.max(0,Math.ceil((midnight-now)/60000));$("minutes").textContent=String(left);$("minutes").setAttribute("aria-label",left+" minutes remaining today");const k=key(now);if(k!==last){if(!last||mk(view)===last.slice(0,7))view=monthStart(now);last=k;render()}}
+function selectDay(k){selected=k;view=monthStart(new Date(k+"T12:00:00"));searchQuery="";$("search").value="";$("search-panel").hidden=true;$("search-toggle").setAttribute("aria-expanded","false");render()}
+function move(n){selectDay(shiftDay(selected,n))}
+$("prev").onclick=()=>move(-1);$("next").onclick=()=>move(1);$("today").onclick=()=>selectDay(key(new Date()));$("add").onclick=()=>openEditor(selected);
+function tick(){const now=new Date(),midnight=new Date(now.getFullYear(),now.getMonth(),now.getDate()+1,0,0,0,0),left=Math.max(0,Math.ceil((midnight-now)/60000));$("minutes").textContent=String(left);$("minutes").setAttribute("aria-label",left+" minutes remaining today");const k=key(now);if(k!==last){if(!last||selected===last){selected=k;view=monthStart(now)}last=k;render()}}
 tick();setInterval(tick,1000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)tick()});window.addEventListener("pageshow",tick);
 async function connect(){try{
  const {initializeApp}=await import("https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js");dbApi=await import("https://www.gstatic.com/firebasejs/10.8.1/firebase-database.js");
