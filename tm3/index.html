@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Workers">
+<link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
+<link rel="icon" type="image/png" href="./apple-touch-icon.png">
+<title>Workers &amp; Contracts</title>
+<style>
+*{box-sizing:border-box}
+html{color-scheme:dark;background:#000;touch-action:manipulation;-webkit-text-size-adjust:100%}
+body{margin:0;background:#000;color:#fff;font-family:-apple-system,BlinkMacSystemFont,Arial,sans-serif;min-height:100dvh;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+main{max-width:680px;margin:auto;padding:7px 6px 20px}
+.panel{border:3px solid #b821f5;border-radius:20px;overflow:hidden;background:#000;box-shadow:0 0 6px #ad00ff}
+h1{margin:0;text-align:center;background:linear-gradient(155deg,#30004b,#190024);padding:11px 6px;font-size:clamp(25px,8vw,48px);font-weight:900;letter-spacing:-.05em}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:5px;background:#59008d;border-top:1px solid #d88afc;border-bottom:1px solid #d88afc}
+button,input,textarea{font:inherit}
+button{color:white;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.tab{border:1px solid #ba65dc;background:#21002f;border-radius:9px;min-height:43px;font-weight:800;font-size:14px}
+.tab[aria-selected=true]{background:#b821f5;border-color:#e09cff;color:#100019}
+.content{padding:10px}
+[hidden]{display:none!important}
+form{display:grid;gap:7px;background:#100717;border:1px solid #553565;border-radius:11px;padding:10px}
+.field-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:7px}
+label{display:block;color:#dcbbea;font-size:11px;font-weight:600;min-width:0}
+input,textarea{display:block;width:100%;min-width:0;min-height:37px;border:1px solid #8653a3;border-radius:7px;background:#000;color:#fff;padding:6px 8px;margin-top:3px;font-size:16px;line-height:1.2;touch-action:manipulation}
+input[type=date]{-webkit-appearance:none;appearance:none;text-align:left}
+input[type=date]::-webkit-date-and-time-value{text-align:left}
+textarea{min-height:55px;resize:vertical}
+.actions{display:flex;gap:7px}
+.btn{border:1px solid #a858d1;background:#21002f;color:white;min-height:39px;border-radius:8px;font-size:13px;font-weight:700;padding:7px 12px}
+.actions .btn{flex:1}
+.primary{background:#7900b5}
+.danger{background:#361125;border-color:#d25b8c}
+.btn:disabled{opacity:.5;cursor:default}
+.summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:12px 0 9px}
+.metric{border:1px solid #553565;border-radius:8px;background:#100717;padding:8px 10px;min-width:0}
+.metric span{display:block;font-size:10px;color:#c6a9d8;font-weight:400}
+.metric strong{display:block;font-size:19px;color:#fff;line-height:1.3;overflow-wrap:anywhere}
+.records-head{display:flex;align-items:center;justify-content:space-between;margin:12px 0 6px;gap:8px}
+.records-head h2{margin:0;font-size:14px;font-weight:700}
+.record{display:flex;align-items:center;gap:7px;border:1px solid #392545;border-left:3px solid #b821f5;border-radius:7px;padding:8px;margin:0 0 5px;background:#100c14;min-width:0;font-size:10px;font-weight:400;line-height:1.4}
+.record .info{flex:1;min-width:0;overflow-wrap:anywhere}
+.record .meta{color:#c7a6da;margin-top:3px}
+.record .note{white-space:pre-wrap;margin-top:3px}
+.record .numbers{text-align:right;font-variant-numeric:tabular-nums;flex:none}
+.record .edit{border:1px solid #805199;border-radius:5px;background:#250b33;color:#fff;font-size:10px;font-weight:400;padding:7px;min-height:30px}
+.empty{font-size:10px;text-align:center;padding:15px 7px;color:#c7a6da;border:1px dashed #553565;border-radius:7px}
+.error{font-size:11px;line-height:1.4;color:#ffb1b1;margin:0}
+.error:empty{display:none}
+.footer{font-size:10px;text-align:center;color:#bba0cc;padding:11px 5px;line-height:1.5}
+#storage-error{font-size:12px;color:#ffb1b1;text-align:center;margin:8px 0}
+#storage-error:empty{display:none}
+:focus-visible{outline:2px solid #e8a4ff;outline-offset:2px}
+</style></head>
+<body><main><section class="panel">
+<h1>Workers</h1>
+<nav class="tabs" role="tablist" aria-label="Record type"><button id="tab-hours" class="tab" role="tab" aria-selected="true" aria-controls="hours-panel">Hours Worked</button><button id="tab-contracts" class="tab" role="tab" aria-selected="false" aria-controls="contracts-panel">Contracts</button></nav>
+<div class="content" id="hours-panel" role="tabpanel" aria-labelledby="tab-hours">
+<form id="hours-form">
+<div class="field-row"><label>Worker first name<input id="hours-name" maxlength="80" placeholder="First name" autocomplete="off" required></label><label>Hours worked<input id="hours-value" inputmode="decimal" maxlength="8" placeholder="3.00" required></label></div>
+<label>Date<input id="hours-date" type="date" required></label>
+<label>Notes<textarea id="hours-notes" maxlength="1500" placeholder="Work notes (optional)"></textarea></label>
+<p id="hours-error" class="error" role="alert"></p>
+<div class="actions"><button type="button" class="btn danger" id="hours-delete" hidden>Delete</button><button type="button" class="btn" id="hours-cancel" hidden>Cancel</button><button type="submit" class="btn primary" id="hours-submit">Submit</button></div>
+</form>
+<div class="summary"><div class="metric"><span>Total hours recorded</span><strong id="hours-total">0</strong></div><div class="metric"><span>Work entries</span><strong id="hours-count">0</strong></div></div>
+<div class="records-head"><h2>Work history</h2></div><div id="hours-list"></div>
+</div>
+<div class="content" id="contracts-panel" role="tabpanel" aria-labelledby="tab-contracts" hidden>
+<form id="contracts-form">
+<div class="field-row"><label>Worker first name<input id="contracts-name" maxlength="80" placeholder="First name" autocomplete="off" required></label><label>Client name<input id="contracts-client" maxlength="160" placeholder="Client" autocomplete="off" required></label></div>
+<div class="field-row"><label>Invoice amount (€)<input id="contracts-amount" inputmode="decimal" maxlength="16" placeholder="0.00" required></label><label>Hours<input id="contracts-value" inputmode="decimal" maxlength="8" placeholder="3.00" required></label></div>
+<label>Date<input id="contracts-date" type="date" required></label>
+<p id="contracts-error" class="error" role="alert"></p>
+<div class="actions"><button type="button" class="btn danger" id="contracts-delete" hidden>Delete</button><button type="button" class="btn" id="contracts-cancel" hidden>Cancel</button><button type="submit" class="btn primary" id="contracts-submit">Submit</button></div>
+</form>
+<div class="summary"><div class="metric"><span>Total invoice amount</span><strong id="contracts-total">€0.00</strong></div><div class="metric"><span>Total contract hours</span><strong id="contracts-hours">0</strong></div></div>
+<div class="records-head"><h2>Contract history</h2><span id="contracts-count" style="font-size:10px;color:#c7a6da"></span></div><div id="contracts-list"></div>
+</div></section><p id="storage-error" role="alert"></p><footer class="footer">Records are saved in this browser on this device only.<br>Submitting records does not create legal contracts or send invoices.</footer></main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const STORE="tm3.worker-records.v1";
+const types=["hours","contracts"];
+const money=new Intl.NumberFormat("en-IE",{style:"currency",currency:"EUR"});
+const dateFmt=new Intl.DateTimeFormat("en-GB",{day:"numeric",month:"short",year:"numeric"});
+function today(){const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-")}
+function validDate(v){if(!/^\d{4}-\d{2}-\d{2}$/.test(v))return false;const d=new Date(v+"T12:00:00");return !Number.isNaN(d.getTime())&&[d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-")===v}
+function decimalUnits(value,maximum,allowZero=false){
+ const v=String(value).trim().replace(",",".");
+ if(!/^(?:\d{1,9}(?:\.\d{0,2})?|\.\d{1,2})$/.test(v))return null;
+ const [whole,fraction=""]=v.split(".");
+ const n=Number(whole||0)*100+Number(fraction.padEnd(2,"0"));
+ return Number.isSafeInteger(n)&&n<=maximum&&(allowZero?n>=0:n>0)?n:null;
+}
+function fmtHours(n){return (n/100).toFixed(2).replace(/\.?0+$/,"")||"0"}
+function fmtMoney(n){return money.format(n/100)}
+let state={hours:[],contracts:[]},editing={hours:null,contracts:null},active="hours",storageProblem=false;
+function read(){
+ try{
+  const raw=localStorage.getItem(STORE);if(!raw)return {hours:[],contracts:[]};
+  const data=JSON.parse(raw);
+  if(!data||!types.every(t=>Array.isArray(data[t])))throw Error("Invalid saved data");
+  return data;
+ }catch{storageProblem=true;$("storage-error").textContent="Saved records could not be loaded. New submissions are blocked to avoid overwriting them.";return {hours:[],contracts:[]}}
+}
+state=read();
+function save(next){
+ if(storageProblem)return false;
+ try{localStorage.setItem(STORE,JSON.stringify(next));state=next;$("storage-error").textContent="";return true}
+ catch{$("storage-error").textContent="Unable to save. Check device storage or browser settings.";return false}
+}
+function switchTab(type){
+ active=type;
+ for(const t of types){$("tab-"+t).setAttribute("aria-selected",String(t===type));$(t+"-panel").hidden=t!==type}
+}
+for(const t of types)$("tab-"+t).onclick=()=>switchTab(t);
+function reset(type){
+ editing[type]=null;$(type+"-form").reset();$(type+"-date").value=today();$(type+"-error").textContent="";$(type+"-delete").hidden=true;$(type+"-cancel").hidden=true;$(type+"-submit").textContent="Submit";
+}
+function edit(type,id){
+ const record=state[type].find(r=>r.id===id);if(!record)return;
+ editing[type]=id;$(type+"-name").value=record.name;$(type+"-date").value=record.date;$(type+"-value").value=(record.hoursUnits/100).toFixed(2);
+ if(type==="hours")$("hours-notes").value=record.notes||"";
+ else{$("contracts-client").value=record.client;$("contracts-amount").value=(record.amountCents/100).toFixed(2)}
+ $(type+"-delete").hidden=false;$(type+"-cancel").hidden=false;$(type+"-submit").textContent="Save changes";$(type+"-error").textContent="";$(type+"-form").scrollIntoView({block:"start",behavior:"smooth"});
+}
+function el(name,cls,text){const node=document.createElement(name);if(cls)node.className=cls;if(text!==undefined)node.textContent=text;return node}
+function render(type){
+ const list=$(type+"-list"),records=state[type].slice().sort((a,b)=>b.date.localeCompare(a.date)||b.createdAt-a.createdAt),frag=document.createDocumentFragment();
+ for(const r of records){
+  const row=el("div","record"),info=el("div","info"),nums=el("div","numbers"),btn=el("button","edit","Edit");btn.type="button";btn.onclick=()=>edit(type,r.id);btn.setAttribute("aria-label","Edit record for "+r.name);
+  info.append(el("div","",r.name+(type==="contracts"?" · "+r.client:"")),el("div","meta",dateFmt.format(new Date(r.date+"T12:00:00"))));
+  if(type==="hours"&&r.notes)info.append(el("div","note",r.notes));
+  if(type==="contracts")nums.append(el("div","",fmtMoney(r.amountCents)));
+  nums.append(el("div","",fmtHours(r.hoursUnits)+" h"));row.append(info,nums,btn);frag.append(row);
+ }
+ if(!records.length)frag.append(el("div","empty","No records yet. Submit the first entry above."));
+ list.replaceChildren(frag);
+ const hours=records.reduce((a,r)=>a+r.hoursUnits,0);
+ if(type==="hours"){$("hours-total").textContent=fmtHours(hours)+" h";$("hours-count").textContent=String(records.length)}
+ else{$("contracts-total").textContent=fmtMoney(records.reduce((a,r)=>a+r.amountCents,0));$("contracts-hours").textContent=fmtHours(hours)+" h";$("contracts-count").textContent=records.length+" records"}
+}
+for(const type of types){
+ reset(type);render(type);
+ $(type+"-cancel").onclick=()=>reset(type);
+ $(type+"-delete").onclick=()=>{
+  const id=editing[type];if(!id||!confirm("Delete this record?"))return;
+  if(save({...state,[type]:state[type].filter(r=>r.id!==id)})){reset(type);render(type)}
+ };
+ $(type+"-form").onsubmit=e=>{
+  e.preventDefault();const error=$(type+"-error");error.textContent="";
+  const name=$(type+"-name").value.trim(),date=$(type+"-date").value,hoursUnits=decimalUnits($(type+"-value").value,999999);
+  if(!name||!validDate(date)||hoursUnits===null){error.textContent="Enter a first name, valid date and positive hours (up to two decimals).";return}
+  const prior=editing[type]?state[type].find(r=>r.id===editing[type]):null;
+  if(editing[type]&&!prior){error.textContent="This record no longer exists.";return}
+  const id=prior?.id||(globalThis.crypto?.randomUUID?.()||Date.now()+"-"+Math.random());
+  const record={id,name,date,hoursUnits,createdAt:prior?.createdAt||Date.now(),updatedAt:Date.now()};
+  if(type==="hours")record.notes=$("hours-notes").value.trim();
+  else{
+   record.client=$("contracts-client").value.trim();record.amountCents=decimalUnits($("contracts-amount").value,99999999999,true);
+   if(!record.client||record.amountCents===null){error.textContent="Enter a client name and a valid euro amount (up to two decimals).";return}
+  }
+  const next={...state,[type]:[...state[type].filter(r=>r.id!==id),record]};
+  if(save(next)){reset(type);render(type)}else error.textContent="Could not save this record.";
+ };
+}
+window.addEventListener("storage",e=>{if(e.key===STORE){state=read();for(const t of types){reset(t);render(t)}}});
+</script></body></html>
