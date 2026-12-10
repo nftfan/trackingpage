@@ -67,6 +67,13 @@ html.short-viewport dialog input,html.short-viewport dialog select{min-height:32
 html.short-viewport dialog textarea{height:45px;min-height:45px;padding:4px 6px}
 html.short-viewport #new-tag{gap:5px}
 html.short-viewport dialog .actions .btn{min-height:32px;padding:4px}
+
+.money-fields{grid-template-columns:1.05fr 1fr 1.05fr;gap:6px}
+.money-fields label{white-space:nowrap;overflow:hidden}
+.money-fields input,.money-fields select{width:100%;min-width:0}
+.amount-badge{display:inline-block;font-size:15px;line-height:1.4;font-weight:900;color:#86efac;font-variant-numeric:tabular-nums;margin-top:3px}
+.amount-badge.negative{color:#fca5a5}
+.amount-badge.zero{color:#d7c6e4}
 </style>
 </head>
 <body>
@@ -83,10 +90,10 @@ html.short-viewport dialog .actions .btn{min-height:32px;padding:4px}
 <section class="planner" aria-label="Monthly entries">
 <nav class="nav" aria-label="Month navigation"><button id="prev" aria-label="Previous month">‹</button><button id="today">Today</button><button id="next" aria-label="Next month">›</button></nav>
 <div class="search-tools"><button type="button" class="btn" id="search-toggle" aria-expanded="false" aria-controls="search-panel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg>Search</button><button type="button" class="btn" id="manage-tags">Manage tags</button></div>
-<div id="search-panel" hidden><div class="search-box"><input type="search" id="search" placeholder="Search notes, tags, codes…" aria-label="Search all calendar entries" autocomplete="off"><button type="button" class="btn" id="clear-search">Clear</button></div><p class="search-hint">Search across all months and years. Try a tag, a word, or a code like BB100.</p></div>
+<div id="search-panel" hidden><div class="search-box"><input type="search" id="search" placeholder="Search notes, tags, codes, amounts…" aria-label="Search all calendar entries" autocomplete="off"><button type="button" class="btn" id="clear-search">Clear</button></div><p class="search-hint">Search across all months and years. Try a tag, a word, or a code like BB100.</p></div>
 <div class="entry-head"><h2><span id="entries-title">Entries</span> <span id="count" style="font-size:12px;color:#c39ed4"></span></h2><button class="btn" id="add">+ Add</button></div><div id="entries"></div><div id="sync" class="sync" role="status">Connecting to Firebase…</div>
 </section></main>
-<dialog id="editor"><form id="form"><h2 id="editor-title" tabindex="-1" autofocus>New entry</h2><div class="field-row"><label>Time (optional)<input type="time" id="time"></label><label>Tag<select id="tag"></select></label></div><label>Note<textarea id="note" maxlength="1000" required placeholder="Add a note…" rows="2"></textarea></label><div id="preview" class="color-row" hidden><span class="swatch" id="swatch"></span><span class="color-code" id="preview-code"></span></div><div id="new-tag" hidden><div class="field-row"><label>New tag name<input id="tag-name" maxlength="60" placeholder="e.g. Work" autocomplete="off"></label><label>Category code (optional)<input class="tag-code-input" id="new-code" maxlength="24" placeholder="e.g. BB100" autocomplete="off" autocapitalize="characters" spellcheck="false"></label></div><label class="color-inline"><span>Tag color</span><span class="color-row"><input type="color" id="tag-color" value="#bb86fc"><span class="color-code" id="color-code">#bb86fc</span></span></label></div><p id="error" role="alert"></p><div class="actions"><button type="button" class="btn danger" id="delete" hidden>Delete</button><button type="button" class="btn" id="cancel">Cancel</button><button type="submit" class="btn primary" id="save">Save</button></div></form></dialog>
+<dialog id="editor"><form id="form"><h2 id="editor-title" tabindex="-1" autofocus>New entry</h2><div class="field-row money-fields"><label>Time<input type="time" id="time"></label><label>Tag<select id="tag"></select></label><label>Amount (€)<input type="text" inputmode="decimal" id="amount" maxlength="16" placeholder="0.00" autocomplete="off" aria-label="Optional amount in euros, positive or negative"></label></div><label>Note<textarea id="note" maxlength="1000" placeholder="Add a note…" rows="2"></textarea></label><div id="preview" class="color-row" hidden><span class="swatch" id="swatch"></span><span class="color-code" id="preview-code"></span></div><div id="new-tag" hidden><div class="field-row"><label>New tag name<input id="tag-name" maxlength="60" placeholder="e.g. Work" autocomplete="off"></label><label>Category code (optional)<input class="tag-code-input" id="new-code" maxlength="24" placeholder="e.g. BB100" autocomplete="off" autocapitalize="characters" spellcheck="false"></label></div><label class="color-inline"><span>Tag color</span><span class="color-row"><input type="color" id="tag-color" value="#bb86fc"><span class="color-code" id="color-code">#bb86fc</span></span></label></div><p id="error" role="alert"></p><div class="actions"><button type="button" class="btn danger" id="delete" hidden>Delete</button><button type="button" class="btn" id="cancel">Cancel</button><button type="submit" class="btn primary" id="save">Save</button></div></form></dialog>
 <dialog id="tag-manager"><form id="tag-form"><h2 tabindex="-1" autofocus>Manage tag codes</h2><div class="field-row"><label>Existing tag<select id="manage-select"></select></label><label>Category code (optional)<input class="tag-code-input" id="manage-code" maxlength="24" placeholder="e.g. BB100" autocomplete="off" autocapitalize="characters" spellcheck="false"></label></div><div class="manage-preview" id="manage-preview" hidden><span class="swatch" id="manage-swatch"></span><span class="color-code" id="manage-color"></span></div><p class="tag-info">Blank removes the code. Tag colors and entries stay unchanged.</p><p id="tag-error" role="alert"></p><div class="actions"><button type="button" class="btn" id="tag-cancel">Close</button><button type="submit" class="btn primary" id="tag-save">Save code</button></div></form></dialog>
 <script>
 
@@ -119,7 +126,18 @@ function dayEntries(k){const v=entries[k];return v&&typeof v==="object"?Object.e
 const normalizeCode=v=>typeof v==="string"?v.trim().toUpperCase():"";
 const validCode=v=>v===""||/^[A-Z0-9][A-Z0-9_-]{0,23}$/.test(v);
 function tag(id){const t=id&&tags[id];return t&&typeof t.name==="string"?{name:t.name,color:color(t.color),code:normalizeCode(t.code)}:null}
-function matchesEntry(item,k,query,t){const hay=[item.note,t?.name,t?.code,k,time(item.time),dateFmt.format(new Date(k+"T12:00:00"))].filter(Boolean).join(" ").toLowerCase();return query.toLowerCase().trim().split(/\s+/).every(word=>hay.includes(word))}
+const euroFormat=new Intl.NumberFormat("en-IE",{style:"currency",currency:"EUR"});
+const hasMoney=v=>Number.isSafeInteger(v)&&Math.abs(v)<=99999999999;
+function parseMoney(v){
+ const s=String(v).trim().replace(",",".");
+ if(!s)return null;
+ if(!/^[+-]?(?:\d{1,9}(?:\.\d{0,2})?|\.\d{1,2})$/.test(s))return NaN;
+ const neg=s.startsWith("-"),parts=s.replace(/^[+-]/,"").split(".");
+ const cents=(Number(parts[0]||0)*100+Number((parts[1]||"").padEnd(2,"0")))*(neg?-1:1);
+ return hasMoney(cents)?cents:NaN;
+}
+const moneyText=v=>hasMoney(v)?euroFormat.format(v/100):"";
+function matchesEntry(item,k,query,t){const hay=[item.note,t?.name,t?.code,k,time(item.time),moneyText(item.amountCents),hasMoney(item.amountCents)?(item.amountCents/100).toFixed(2):"",hasMoney(item.amountCents)?(item.amountCents/100).toFixed(2).replace(".",","):"",dateFmt.format(new Date(k+"T12:00:00"))].filter(Boolean).join(" ").toLowerCase();return query.toLowerCase().trim().split(/\s+/).every(word=>hay.includes(word))}
 function tagLabel(t){return t.name+(normalizeCode(t.code)?" · "+normalizeCode(t.code):"")}
 let searchQuery="",manageBusy=false,manageDirty=false;
 function el(type,cls,text){const e=document.createElement(type);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e}
@@ -138,7 +156,7 @@ function renderEntries(){
  $("entries-title").textContent=query?"Search results":"Entries";
  for(const k of Object.keys(entries).filter(k=>validDate(k)&&(query||k.startsWith(mk(view)+"-"))).sort()){
  const list=dayEntries(k).filter(item=>!query||matchesEntry(item,k,query,tag(item.tagId)));if(!list.length)continue;frag.append(el("div","date-label"+(k===today?" current":""),dateFmt.format(new Date(k+"T12:00:00"))+(query?" "+k.slice(0,4):"")+(k===today?" · Today":"")));
- for(const item of list){total++;const t=tag(item.tagId),b=el("button","entry");b.type="button";b.style.setProperty("--tag",t?.color||"#bb86fc");const body=el("span","entry-content");body.append(el("span","note",item.note));if(t){body.append(el("span","pill",t.name));if(t.code)body.append(el("span","code-badge",t.code));}b.append(el("span","entry-time",time(item.time)||"Anytime"),body,el("span","arrow","›"));b.onclick=()=>openEditor(k,item);frag.append(b)}
+ for(const item of list){total++;const t=tag(item.tagId),b=el("button","entry");b.type="button";b.style.setProperty("--tag",t?.color||"#bb86fc");const body=el("span","entry-content");if(item.note)body.append(el("span","note",item.note));if(hasMoney(item.amountCents)){body.append(el("span","amount-badge"+(item.amountCents<0?" negative":item.amountCents===0?" zero":""),moneyText(item.amountCents)));body.append(document.createElement("br"))}if(t){body.append(el("span","pill",t.name));if(t.code)body.append(el("span","code-badge",t.code));}b.append(el("span","entry-time",time(item.time)||"Anytime"),body,el("span","arrow","›"));b.onclick=()=>openEditor(k,item);frag.append(b)}
  }
  if(!total)frag.append(el("div","empty",loaded?(query?"No matching entries. Try another word, tag or code.":"No entries this month. Tap any day to add a note."):problem?"Saved entries unavailable.":"Loading saved entries…"));
  $("entries").replaceChildren(frag);$("count").textContent=total||query?String(total):"";
@@ -151,12 +169,12 @@ function status(){
 function fields(){const v=$("tag").value,t=tag(v);$("new-tag").hidden=v!=="__new";$("tag-name").required=v==="__new";$("preview").hidden=!t;if(t){$("swatch").style.setProperty("--tag",t.color);$("preview-code").textContent=t.color+(t.code?" · "+t.code:"")}}
 function dropdown(selected=""){const s=$("tag");s.replaceChildren(new Option("No tag",""));Object.entries(tags).filter(([id,t])=>t&&typeof t.name==="string").sort((a,b)=>a[1].name.localeCompare(b[1].name)).forEach(([id,t])=>s.add(new Option(tagLabel(t),id)));s.add(new Option("+ Add new tag","__new"));s.value=[...s.options].some(o=>o.value===selected)?selected:"";fields()}
 $("tag").onchange=fields;$("tag-color").oninput=()=>{$("color-code").textContent=$("tag-color").value};
-function openEditor(k,item){editing={date:k,id:item?.id||null,createdAt:item?.createdAt||Date.now()};$("editor-title").textContent=(item?"Edit · ":"Add · ")+dateFmt.format(new Date(k+"T12:00:00"));$("time").value=time(item?.time);$("note").value=item?.note||"";$("tag-name").value="";$("new-code").value="";$("tag-color").value="#bb86fc";$("color-code").textContent="#bb86fc";dropdown(item?.tagId||"");$("delete").hidden=!item;$("error").textContent=connected&&loaded?"":"Connect to Firebase to save entries.";status();showCompact("editor")}
+function openEditor(k,item){editing={date:k,id:item?.id||null,createdAt:item?.createdAt||Date.now()};$("editor-title").textContent=(item?"Edit · ":"Add · ")+dateFmt.format(new Date(k+"T12:00:00"));$("time").value=time(item?.time);$("note").value=item?.note||"";$("amount").value=hasMoney(item?.amountCents)?(item.amountCents/100).toFixed(2):"";$("tag-name").value="";$("new-code").value="";$("tag-color").value="#bb86fc";$("color-code").textContent="#bb86fc";dropdown(item?.tagId||"");$("delete").hidden=!item;$("error").textContent=connected&&loaded?"":"Connect to Firebase to save entries.";status();showCompact("editor")}
 $("cancel").onclick=()=>{if(!busy)$("editor").close()};$("editor").addEventListener("cancel",e=>{if(busy)e.preventDefault()});
 function setBusy(v){busy=v;status()}
 $("form").onsubmit=async e=>{
  e.preventDefault();if(!editing||busy||!connected||!loaded)return;
- const note=$("note").value.trim();if(!note){$("error").textContent="Enter a note.";return}
+ const note=$("note").value.trim(),amountCents=parseMoney($("amount").value);if(Number.isNaN(amountCents)){$("error").textContent="Enter a valid euro amount with up to two decimal places.";return}if(!note&&amountCents===null){$("error").textContent="Enter a note or an amount.";return}
  let tagId=$("tag").value;
  setBusy(true);$("error").textContent="Saving…";
  try{
@@ -165,7 +183,7 @@ $("form").onsubmit=async e=>{
  const tagRef=dbApi.child(root,"tags/"+tagId);await dbApi.runTransaction(tagRef,current=>current||{name,color:color($("tag-color").value),code,createdAt:Date.now()});}
  const target=dbApi.child(root,"entries/"+editing.date);
  const id=editing.id||dbApi.push(target).key;
- await dbApi.set(dbApi.child(target,id),{note,time:time($("time").value),tagId:tagId||"",createdAt:editing.createdAt,updatedAt:Date.now()});
+ await dbApi.set(dbApi.child(target,id),{note,time:time($("time").value),tagId:tagId||"",...(amountCents!==null?{amountCents}:{}),createdAt:editing.createdAt,updatedAt:Date.now()});
  $("editor").close();
  }catch{$("error").textContent="Could not save. Check the Firebase connection or database rules."}finally{setBusy(false)}
 };
