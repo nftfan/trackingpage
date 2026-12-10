@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<title>Minutes & Calendar</title>
+<style>
+*{box-sizing:border-box}
+html{color-scheme:dark;background:#000}
+body{margin:0;background:#000;color:#f5f5f5;font-family:-apple-system,BlinkMacSystemFont,"Arial",sans-serif;font-weight:900;min-height:100vh;min-height:100dvh;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+main{width:min(100%,750px);margin:0 auto;padding:0 1.15%;container-type:inline-size}
+#minutes{font-size:clamp(72px,26vw,198px);font-size:26cqw;line-height:.96;letter-spacing:-.055em;font-weight:900;text-align:center;font-variant-numeric:tabular-nums;margin:0 0 3.5cqw;padding:0 .04em .015em 0;white-space:nowrap}
+.calendar{border:6px solid #b821f5;border-width:1.25cqw;border-radius:6.5cqw;overflow:hidden;background:#000;box-shadow:0 0 5px #ad00ff,inset 0 0 5px #b000ff}
+h1{margin:0;text-align:center;font-weight:900;font-size:11.2cqw;line-height:1.1;letter-spacing:-.045em;white-space:nowrap;padding:2.1cqw 0 2.8cqw;background:linear-gradient(155deg,#30004b,#190024 72%);border-bottom:1px solid #e08bff}
+table{width:100%;border-collapse:collapse;table-layout:fixed;text-align:center}
+thead{background:linear-gradient(110deg,#59008d,#8700c8)}
+th{font-size:4.65cqw;line-height:1;font-weight:900;padding:2.1cqw 0;border-bottom:1px solid #ddd}
+td{height:12.95cqw;font-size:7.7cqw;line-height:1;font-weight:900;font-variant-numeric:tabular-nums;border-right:1px solid #bcbcbc;border-bottom:1px solid #bcbcbc;padding:0}
+td:last-child{border-right:0}
+tr:last-child td{border-bottom:0}
+td[aria-current="date"]{background:#087b2d;color:#fff;box-shadow:inset 0 0 0 2px #38ff78}
+@media (orientation:landscape) and (max-height:650px){main{width:min(100%,70vh);width:min(100%,70dvh)}}
+</style>
+</head>
+<body>
+<main>
+<div id="minutes" role="timer" aria-label="Minutes remaining today">—</div>
+<section class="calendar" aria-label="Current month calendar">
+<h1 id="month"></h1>
+<table aria-labelledby="month">
+<thead><tr><th scope="col">Mon</th><th scope="col">Tue</th><th scope="col">Wed</th><th scope="col">Thu</th><th scope="col">Fri</th><th scope="col">Sat</th><th scope="col">Sun</th></tr></thead>
+<tbody id="days"></tbody>
+</table>
+</section>
+</main>
+<script>
+"use strict";
+const minutes=document.getElementById("minutes");
+const month=document.getElementById("month");
+const days=document.getElementById("days");
+const formatter=new Intl.DateTimeFormat("en-GB",{month:"long",year:"numeric"});
+let lastDate="";
+function renderCalendar(now){
+ const y=now.getFullYear(),m=now.getMonth(),today=now.getDate();
+ month.textContent=formatter.format(now);
+ const offset=(new Date(y,m,1).getDay()+6)%7;
+ const count=new Date(y,m+1,0).getDate();
+ const rows=Math.ceil((offset+count)/7);
+ const fragment=document.createDocumentFragment();
+ for(let r=0;r<rows;r++){
+  const tr=document.createElement("tr");
+  for(let c=0;c<7;c++){
+   const td=document.createElement("td");
+   const date=r*7+c-offset+1;
+   if(date>=1&&date<=count){
+    td.textContent=date;
+    if(date===today)td.setAttribute("aria-current","date");
+   }
+   tr.append(td);
+  }
+  fragment.append(tr);
+ }
+ days.replaceChildren(fragment);
+}
+function tick(){
+ const now=new Date();
+ const midnight=new Date(now.getFullYear(),now.getMonth(),now.getDate()+1,0,0,0,0);
+ const left=Math.max(0,Math.ceil((midnight-now)/60000));
+ minutes.textContent=String(left);
+ minutes.setAttribute("aria-label",left+" minutes remaining today");
+ const key=[now.getFullYear(),now.getMonth(),now.getDate()].join("-");
+ if(key!==lastDate){renderCalendar(now);lastDate=key;}
+}
+tick();
+setInterval(tick,1000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)tick()});
+window.addEventListener("pageshow",tick);
+</script>
+</body>
+</html>
